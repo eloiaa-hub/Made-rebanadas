@@ -8,7 +8,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
-const VERSION = '1.6';
+const VERSION = '1.7';
 const T = window.THREE;
 
 /* ===================== UTILIDADES ===================== */
@@ -103,7 +103,7 @@ function proyectoBase() {
     reticula: { num: 4, margen: 40, holgura: 0.3, xArriba: true, vuelo: 25 },
     planta: { forma: 'recta', radio: 2500, sentido: 1, amplitud: 150, ondas: 1 },
     radial: { tubo: 20, holguraTubo: 0.5, discos: 2, rDisco: 0, holgura: 0.3 },
-    pared: { rastreles: 3, alto: 45, grueso: 20, margen: 120, holgura: 0.5, verPared: true,
+    pared: { montaje: 'rastreles', rastreles: 3, alto: 45, grueso: 20, margen: 120, holgura: 0.5, verPared: true,
       partir: { modo: 'no', alturas: '', largoMax: 0, junta: 'tope', sombra: 8, patron: 'alineado', desfase: 300, rastreles: true },
       modulos: { modo: 'no', n: 2, medidas: '', hueco: 0 } },
     relieve: { fuente: 'plantilla', orient: 'v', ancho: 1200, alto: 500, fondo: 20, relieve: 60, suavizado: 10, invertir: false,

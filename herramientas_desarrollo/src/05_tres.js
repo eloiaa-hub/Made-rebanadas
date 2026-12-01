@@ -236,6 +236,14 @@ function construir3D() {
       caja.matrixAutoUpdate = false; caja.matrix.makeBasis(ex, ey, ez).setPosition((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
       caja.castShadow = true; caja.userData.extra = 'rastrel'; G.modelo.add(caja);
     }));
+    // listones ranurados: planos contra la pared, del tablero de las lamas (el contorno se pasa a x, y del mundo)
+    (R.listones || []).forEach(l => {
+      const aW = p => { const q = puntoMarco(marcoEn(p[0]), 0, p[1]); return [q[0], q[1]]; };
+      const ints = (l.int || []).map(h => { const hh = conHueso() ? huesoDePerro(h, h, fresaFab() / 2 / escalaFab()).poly : h; return hh.map(aW); });
+      const m = new T.Mesh(extruir(l.poly.map(aW), [], e, ints), mats); m.castShadow = m.receiveShadow = true;
+      m.position.set(0, 0, e / 2); m.userData = { i: l.i, liston: true };
+      G.modelo.add(m); G.largueros.push(m);
+    });
 
     if (Pa.verPared) {
       const mP = new T.MeshStandardMaterial({ color: '#e9e5de', roughness: .95 }); mP.userData.propio = true;
@@ -453,6 +461,7 @@ function colocarExplosion() {
     if (m.userData.modulo) return;
     if (m.userData.trozoX != null) { ponerEnMarco(m, marcoExpl(m.userData.trozoX)); return; }
     if (m.userData.disco) { m.position.set(0, m.userData.v, 0); return; }
+    if (m.userData.liston) { m.position.set(0, 0, e / 2 - ex * 140); return; }
     // en la retícula, la explosión levanta los largueros (así se ve cómo encajan)
     m.position.set(-P.largo / 2, ex * (G.alto || 400) * 1.1, -(m.userData.u - (R.uc || 0)));
   });
@@ -508,7 +517,7 @@ function camara(tipo) {
   const c = bb.getCenter(new T.Vector3()), radio = bb.getSize(new T.Vector3()).length() / 2;
   const fv = G.cam.fov * Math.PI / 180, fh = 2 * Math.atan(Math.tan(fv / 2) * G.cam.aspect);
   const d = radio / Math.sin(Math.min(fv, fh) / 2) * 1.04;
-  const dir = { tres4: [-0.55, 0.42, 0.72], frente: [0, 0.18, 1], lado: [-1, 0.18, 0.0001], arriba: [0, 1, 0.0001] }[tipo === 'encuadrar' ? 'tres4' : tipo];
+  const dir = { tres4: [-0.55, 0.42, 0.72], frente: [0, 0.18, 1], lado: [-1, 0.18, 0.0001], arriba: [0, 1, 0.0001], detras: [0.6, 0.3, -0.75] }[tipo === 'encuadrar' ? 'tres4' : tipo];
   const n = Math.hypot(...dir);
   G.cam.position.set(c.x + dir[0] / n * d, c.y + dir[1] / n * d, c.z + dir[2] / n * d); G.ctl.target.copy(c); G.ctl.update(); pedirRender();
 }

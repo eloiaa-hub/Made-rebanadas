@@ -430,9 +430,9 @@ function avisosModulos(res) {
   if (P.tipo === 'pared' && modulosActivos() && (res.modulosPared || []).length) {
     const ms = res.modulosPared, hor = lamasH();
     if (ms.length < 2) add('atencion', `Módulos: con ${hor ? 'esos altos' : 'esos anchos'} el panel queda en un solo módulo.`);
-    else add('info', `Panel en ${ms.length} módulos ${hor ? 'a lo alto' : 'a lo ancho'}: ${ms.map((m, k) => `M${k + 1} ${fmt(m.ancho)} mm (lamas ${m.desde + 1}–${m.hasta + 1})`).join(', ')}. Los rastreles se cortan entre módulos${huecoModulos() ? `, separados ${fmt(huecoModulos())} mm más que las lamas (el panel crece ${fmt(huecoModulos() * (ms.length - 1))} mm)` : ''}.`);
+    else add('info', `Panel en ${ms.length} módulos ${hor ? 'a lo alto' : 'a lo ancho'}: ${ms.map((m, k) => `M${k + 1} ${fmt(m.ancho)} mm (lamas ${m.desde + 1}–${m.hasta + 1})`).join(', ')}. ${montajeRanurado() ? 'Los listones ranurados' : 'Los rastreles'} se cortan entre módulos${huecoModulos() ? `, separados ${fmt(huecoModulos())} mm más que las lamas (el panel crece ${fmt(huecoModulos() * (ms.length - 1))} mm)` : ''}.`);
     const finos = ms.filter(m => m.n < 2); if (finos.length) add('atencion', `Módulos: ${finos.map(m => 'M' + (ms.indexOf(m) + 1)).join(', ')} se queda${finos.length > 1 ? 'n' : ''} con una sola lama.`);
-    if (!res.rastreles.length) add('atencion', 'Módulos: sin rastreles no hay nada que una las lamas de cada módulo (pon rastreles o un tablero trasero por módulo).');
+    if (!res.rastreles.length && !montajeRanurado()) add('atencion', 'Módulos: sin rastreles no hay nada que una las lamas de cada módulo (pon rastreles o un tablero trasero por módulo).');
   }
 }
 /* ---- comprobaciones ---- */
@@ -456,6 +456,11 @@ function avisosHuecos(res) {
   }
   if (P.tipo === 'pared') {
     const Pa = P.pared;
+    // con listones ranurados: cada trozo tiene que tener una espiga dentro de una ranura (o agarrarse a un mueble)
+    if (montajeRanurado() && (res.listones || []).length) {
+      const sueltos = todas.filter(q => q.conHuecos && q.puerta == null && !tocaMueble(q) && !res.listones.some(l => q.caja.y0 <= l.v - l.hE / 2 + 0.5 && q.caja.y1 >= l.v + l.hE / 2 - 0.5 && q.caja.x0 < grosor() - 0.5 && l.ranurasX.some(x => Math.abs(x - q.x) < 0.01)));
+      if (sueltos.length) add('error', `Huecos: ${sueltos.length} trozo${sueltos.length > 1 ? 's' : ''} de lama sin espiga en ningún listón ni mueble (${sueltos.slice(0, 5).map(q => q.nombre).join(', ')}${sueltos.length > 5 ? '…' : ''}): quedarían sueltos. Pon un listón intermedio, mueve el hueco o hazlo con mueble.`, sueltos[0].padre ? sueltos[0].padre.i : sueltos[0].i);
+    }
     // cada trozo tiene que agarrarse a un rastrel (tener la muesca dentro) o al mueble del hueco
     if (res.rastreles.length) {
       const sueltos = todas.filter(q => q.conHuecos && q.puerta == null && !res.rastreles.some(r => q.caja.y0 <= r.v - Pa.alto / 2 && q.caja.y1 >= r.v + Pa.alto / 2 && (r.tramos || [[-1e9, 1e9]]).some(([a, b]) => q.x >= a && q.x <= b)) && !tocaMueble(q));

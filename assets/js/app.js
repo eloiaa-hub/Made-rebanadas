@@ -8,7 +8,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
-const VERSION = '1.6';
+const VERSION = '1.7';
 const T = window.THREE;
 
 /* ===================== UTILIDADES ===================== */
@@ -103,7 +103,7 @@ function proyectoBase() {
     reticula: { num: 4, margen: 40, holgura: 0.3, xArriba: true, vuelo: 25 },
     planta: { forma: 'recta', radio: 2500, sentido: 1, amplitud: 150, ondas: 1 },
     radial: { tubo: 20, holguraTubo: 0.5, discos: 2, rDisco: 0, holgura: 0.3 },
-    pared: { rastreles: 3, alto: 45, grueso: 20, margen: 120, holgura: 0.5, verPared: true,
+    pared: { montaje: 'rastreles', rastreles: 3, alto: 45, grueso: 20, margen: 120, holgura: 0.5, verPared: true,
       partir: { modo: 'no', alturas: '', largoMax: 0, junta: 'tope', sombra: 8, patron: 'alineado', desfase: 300, rastreles: true },
       modulos: { modo: 'no', n: 2, medidas: '', hueco: 0 } },
     relieve: { fuente: 'plantilla', orient: 'v', ancho: 1200, alto: 500, fondo: 20, relieve: 60, suavizado: 10, invertir: false,
@@ -296,14 +296,15 @@ function calcular() {
     const amax = Math.max(0, ...res.costillas.map(c => Math.abs(c.area)));
     res.costillas.forEach(c => { if (c.ok && Math.abs(c.area) < amax * P.figura.minArea / 100) { c.ok = false; c.poly = []; c.base = []; c.pequeña = true; } });
   }
-  res.largueros = []; res.cruces = []; res.discos = []; res.rastreles = []; res.ranurasMal = [];
+  res.largueros = []; res.cruces = []; res.discos = []; res.rastreles = []; res.ranurasMal = []; res.listones = []; res.listonesV = []; res.listonesMal = []; res.lamasFinas = [];
   // centro del fondo de las costillas (en radial y pared, el eje o la pared: 0)
   const okc = res.costillas.filter(c => c.ok);
   res.uc = P.tipo === 'radial' || P.tipo === 'pared' || !okc.length ? 0 : (Math.min(...okc.map(c => c.caja.x0)) + Math.max(...okc.map(c => c.caja.x1))) / 2;
   ucActual = res.uc;
   const fin = () => {
     res.trozos = res.trozos || []; res.modulos = res.modulos || [];
-    res.otras = [...res.largueros, ...res.discos, ...res.trozos, ...res.modulos]; res.otras.forEach((o, k) => o.i = res.n + k);
+    res.listones = res.listones || [];
+    res.otras = [...res.largueros, ...res.discos, ...res.listones, ...res.trozos, ...res.modulos]; res.otras.forEach((o, k) => o.i = res.n + k);
     const nh = {}; res.modulos.forEach(m => { nh[m.hueco] = (nh[m.hueco] || 0) + 1; m.etq = 'H' + (m.hueco + 1) + '-' + nh[m.hueco]; });
     return res;
   };
@@ -312,7 +313,9 @@ function calcular() {
   if (P.tipo === 'pared') {
     separarModulos(res); paredExtras(res); aplicarRanuras(res, e); aplicarHuecos(res);
     if (res.rastreles.length && R0ok(res)) { const cs = res.costillas, xA = cs[0].x - e / 2 - 30, xB = cs[cs.length - 1].x + e / 2 + 30; res.rastreles.forEach(r => { r.tramos = usaHuecos() ? tramosRastrel(r.v, P.pared.alto, xA, xB) : [[xA, xB]]; }); }
-    if (res.rastreles.length && R0ok(res)) cortarRastrelesModulos(res); avisosModulos(res);
+    if (res.rastreles.length && R0ok(res)) cortarRastrelesModulos(res);
+    if (montajeRanurado() && R0ok(res)) construirListones(res);
+    avisosModulos(res);
     avisosHuecos(res); avisosPared(res); return fin();
   }
   aplicarHuecos(res);
@@ -787,6 +790,7 @@ function poligonoDisco(rD, mid, angulosGrados, w) {
 function paredExtras(res) {
   const Pa = P.pared, cs = res.costillas.filter(c => c.ok);
   res.rastreles = []; res.rastrelesMal = [];
+  if (montajeRanurado()) { paredRanurado(res); return; }
   const n = Math.max(0, Math.round(Pa.rastreles));
   if (!n || !cs.length) return;
   let vA = -Infinity, vB = Infinity;
@@ -842,13 +846,14 @@ function avisosPared(res) {
   if (res.hueco < -0.01) add('error', `La separación (${fmt(res.sep, 1)} mm) es menor que el grosor (${fmt(e, 1)} mm): las lamas se pisan.`);
   const vacias = res.costillas.filter(c => !c.ok).map(c => c.i);
   if (vacias.length) add('error', `Sin forma: ${cst(vacias)}.`, vacias[0]);
-  if (!Math.round(Pa.rastreles)) add('info', 'Sin rastreles: las lamas se fijan a un tablero trasero (va en la lista de compra) o directamente a la pared con escuadras.');
+  if (montajeRanurado()) avisosRanurado(res, add);
+  else if (!Math.round(Pa.rastreles)) add('info', 'Sin rastreles: las lamas se fijan a un tablero trasero (va en la lista de compra) o directamente a la pared con escuadras.');
   else if (!res.rastreles.length) add('error', 'No caben los rastreles: las lamas son demasiado bajas para su altura y margen.');
-  const mal = [...new Set(res.rastrelesMal)];
+  const mal = montajeRanurado() ? [] : [...new Set(res.rastrelesMal)];
   if (mal.length) add('atencion', `Lamas poco profundas a la altura de un rastrel (la muesca de ${fmt(Pa.grueso)} mm las deja muy finas): ${cst(mal)}.`, mal[0]);
   if (res.ranurasMal.length) add('error', `No se pudo hacer la muesca del rastrel en ${cstLa(res.ranurasMal.map(p => p.i))}.`, res.ranurasMal[0].i);
   avisosMaqueta(res, add);
-  if (!A.some(a => a.tipo === 'error' || a.tipo === 'atencion')) add('ok', `Todo correcto: ${res.n} lamas` + (res.rastreles.length ? ` sobre ${res.rastreles.length} rastreles de ${fmt(Pa.alto)} × ${fmt(Pa.grueso)} mm.` : '.'));
+  if (!A.some(a => a.tipo === 'error' || a.tipo === 'atencion')) add('ok', `Todo correcto: ${res.n} lamas` + (montajeRanurado() ? ` con espigas en ${res.listonesV.length} listones ranurados (${res.listones.length} piezas) de ${fmt(e, 1)} mm.` : res.rastreles.length ? ` sobre ${res.rastreles.length} rastreles de ${fmt(Pa.alto)} × ${fmt(Pa.grueso)} mm.` : '.'));
 }
 
 /* ===================== RELIEVE DESDE TEXTO O MODELO 3D (paneles de pared) =====================
@@ -1982,9 +1987,9 @@ function avisosModulos(res) {
   if (P.tipo === 'pared' && modulosActivos() && (res.modulosPared || []).length) {
     const ms = res.modulosPared, hor = lamasH();
     if (ms.length < 2) add('atencion', `Módulos: con ${hor ? 'esos altos' : 'esos anchos'} el panel queda en un solo módulo.`);
-    else add('info', `Panel en ${ms.length} módulos ${hor ? 'a lo alto' : 'a lo ancho'}: ${ms.map((m, k) => `M${k + 1} ${fmt(m.ancho)} mm (lamas ${m.desde + 1}–${m.hasta + 1})`).join(', ')}. Los rastreles se cortan entre módulos${huecoModulos() ? `, separados ${fmt(huecoModulos())} mm más que las lamas (el panel crece ${fmt(huecoModulos() * (ms.length - 1))} mm)` : ''}.`);
+    else add('info', `Panel en ${ms.length} módulos ${hor ? 'a lo alto' : 'a lo ancho'}: ${ms.map((m, k) => `M${k + 1} ${fmt(m.ancho)} mm (lamas ${m.desde + 1}–${m.hasta + 1})`).join(', ')}. ${montajeRanurado() ? 'Los listones ranurados' : 'Los rastreles'} se cortan entre módulos${huecoModulos() ? `, separados ${fmt(huecoModulos())} mm más que las lamas (el panel crece ${fmt(huecoModulos() * (ms.length - 1))} mm)` : ''}.`);
     const finos = ms.filter(m => m.n < 2); if (finos.length) add('atencion', `Módulos: ${finos.map(m => 'M' + (ms.indexOf(m) + 1)).join(', ')} se queda${finos.length > 1 ? 'n' : ''} con una sola lama.`);
-    if (!res.rastreles.length) add('atencion', 'Módulos: sin rastreles no hay nada que una las lamas de cada módulo (pon rastreles o un tablero trasero por módulo).');
+    if (!res.rastreles.length && !montajeRanurado()) add('atencion', 'Módulos: sin rastreles no hay nada que una las lamas de cada módulo (pon rastreles o un tablero trasero por módulo).');
   }
 }
 /* ---- comprobaciones ---- */
@@ -2008,6 +2013,11 @@ function avisosHuecos(res) {
   }
   if (P.tipo === 'pared') {
     const Pa = P.pared;
+    // con listones ranurados: cada trozo tiene que tener una espiga dentro de una ranura (o agarrarse a un mueble)
+    if (montajeRanurado() && (res.listones || []).length) {
+      const sueltos = todas.filter(q => q.conHuecos && q.puerta == null && !tocaMueble(q) && !res.listones.some(l => q.caja.y0 <= l.v - l.hE / 2 + 0.5 && q.caja.y1 >= l.v + l.hE / 2 - 0.5 && q.caja.x0 < grosor() - 0.5 && l.ranurasX.some(x => Math.abs(x - q.x) < 0.01)));
+      if (sueltos.length) add('error', `Huecos: ${sueltos.length} trozo${sueltos.length > 1 ? 's' : ''} de lama sin espiga en ningún listón ni mueble (${sueltos.slice(0, 5).map(q => q.nombre).join(', ')}${sueltos.length > 5 ? '…' : ''}): quedarían sueltos. Pon un listón intermedio, mueve el hueco o hazlo con mueble.`, sueltos[0].padre ? sueltos[0].padre.i : sueltos[0].i);
+    }
     // cada trozo tiene que agarrarse a un rastrel (tener la muesca dentro) o al mueble del hueco
     if (res.rastreles.length) {
       const sueltos = todas.filter(q => q.conHuecos && q.puerta == null && !res.rastreles.some(r => q.caja.y0 <= r.v - Pa.alto / 2 && q.caja.y1 >= r.v + Pa.alto / 2 && (r.tramos || [[-1e9, 1e9]]).some(([a, b]) => q.x >= a && q.x <= b)) && !tocaMueble(q));
@@ -3301,6 +3311,124 @@ function llavesTrasCalcular() {
   if ((P.huecos || []).some(h => h.llave)) return false;
   return colocarLlavesAuto() > 0;
 }
+/* ===================== PARED: LISTONES RANURADOS (en lugar de rastreles) =====================
+   Otra forma de montar un panel de lamas: contra la pared van unos listones planos, cortados con la CNC del
+   mismo tablero que las lamas, con una ranura rectangular (con hueso de perro) por cada lama. Abajo, un listón
+   ancho que hace de base; arriba, uno estrecho; y si se quiere, alguno en medio.
+   Cada lama se apoya de canto sobre la cara de los listones y lleva detrás unas espigas (salientes) que entran
+   en las ranuras: el listón ocupa el grosor del tablero detrás de la lama, así que la lama pierde ese grosor
+   por detrás (el fondo total del panel no cambia) y solo llega a la pared por las espigas.
+   - Las espigas: tan largas como el grosor del listón y del alto que se pida; la ranura es la espiga más la holgura.
+   - En las esquinas de la espiga (donde nace de la lama) y en las de la ranura va el hueso de perro de la fresa.
+   - Los listones se cortan donde los corta un hueco, entre módulos y, si son más largos que el tablero, entre
+     dos lamas (tramos «a», «b»…). */
+const RANURADO_DEF = { anchoInf: 150, anchoSup: 60, intermedios: 0, anchoInt: 60, espiga: 40, margenInf: 0, margenSup: 0, holgura: 0.3, largoMax: 2400, vuelo: 30 };
+function ranuradoP() {
+  const Pa = P.pared; if (!Pa.ranurado) Pa.ranurado = {};
+  Object.keys(RANURADO_DEF).forEach(k => { if (Pa.ranurado[k] === undefined) Pa.ranurado[k] = RANURADO_DEF[k]; });
+  return Pa.ranurado;
+}
+const montajeRanurado = () => !!P && P.tipo === 'pared' && !!P.pared && P.pared.montaje === 'ranurado';
+const LETRAS_TRAMO = 'abcdefghijklmnopqrstuvwxyz';
+
+// alturas de los listones y alto de sus espigas (en el eje v de las lamas); null si no caben
+function alturasListones(vA, vB) {
+  const Rn = ranuradoP(), esp = a => clamp(Rn.espiga, 8, Math.max(8, a - 16));
+  const aI = Math.max(20, Rn.anchoInf), aS = Math.max(20, Rn.anchoSup), aM = Math.max(20, Rn.anchoInt);
+  const inf = vA + Math.max(0, Rn.margenInf), sup = vB - Math.max(0, Rn.margenSup);
+  const L = [{ pos: 'inferior', a: aI, v: inf + aI / 2 }];
+  const n = clamp(Math.round(Rn.intermedios || 0), 0, 8), z0 = inf + aI, z1 = sup - aS;
+  for (let j = 0; j < n; j++) L.push({ pos: 'intermedio', a: aM, v: z0 + (j + 1) * (z1 - z0) / (n + 1) });
+  L.push({ pos: 'superior', a: aS, v: sup - aS / 2 });
+  L.sort((p, q) => p.v - q.v);
+  for (let j = 1; j < L.length; j++) if (L[j].v - L[j].a / 2 < L[j - 1].v + L[j - 1].a / 2 + 10) return null;
+  if (L[0].v - L[0].a / 2 < vA - 0.01 || L[L.length - 1].v + L[L.length - 1].a / 2 > vB + 0.01) return null;
+  L.forEach((l, j) => { l.j = j; l.hE = esp(l.a); });
+  return L;
+}
+
+// las lamas pierden por detrás el grosor del listón y ganan una espiga por listón
+function paredRanurado(res) {
+  const e = grosor(), cs = res.costillas.filter(c => c.ok);
+  res.listonesV = []; res.listonesMal = []; res.lamasFinas = []; res.listones = []; res.listonesSinClipper = !window.ClipperLib;
+  if (!cs.length || !window.ClipperLib) return;
+  let vA = -Infinity, vB = Infinity;
+  cs.forEach(c => { const ints = intervalosV(c.poly, c.caja.x0 + 0.5); if (!ints.length) return; const I = ints.reduce((m, J) => J[1] - J[0] > m[1] - m[0] ? J : m); vA = Math.max(vA, I[0]); vB = Math.min(vB, I[1]); });
+  if (!(vB - vA > 60)) return;
+  const L = alturasListones(vA, vB); if (!L) return;
+  res.listonesV = L;
+  cs.forEach(c => {
+    const b = c.caja, x0 = b.x0;
+    if (b.w < e + 15) res.lamasFinas.push(c.i);
+    const cuerpo = [[x0 + e, b.y0 - 10], [b.x1 + 10, b.y0 - 10], [b.x1 + 10, b.y1 + 10], [x0 + e, b.y1 + 10]];
+    const espigas = L.map(l => [[x0 - 1, l.v - l.hE / 2], [x0 + e + 0.5, l.v - l.hE / 2], [x0 + e + 0.5, l.v + l.hE / 2], [x0 - 1, l.v + l.hE / 2]]);
+    const trozos = [cuerpo, ...espigas].flatMap(r => booleana(c.base, [r], 'interseccion').map(q => q.poly));
+    const U = booleana(trozos, [], 'union');
+    if (!U.length) { res.listonesMal.push(c.i); return; }
+    if (U.length > 1) res.lamasFinas.push(c.i);
+    const poly = U[0].poly;
+    // ¿sale entera cada espiga? (llega a la pared en todo su alto)
+    L.forEach(l => { const I = intervalosV(poly, x0 + 0.3).find(J => J[0] <= l.v - l.hE / 2 + 0.5 && J[1] >= l.v + l.hE / 2 - 0.5); if (!I) res.listonesMal.push(c.i); });
+    // esquinas interiores donde la espiga nace de la lama (hueso de perro)
+    const esq = [];
+    L.forEach(l => [l.v - l.hE / 2, l.v + l.hE / 2].forEach(v => { const p = poly.find(q => Math.abs(q[0] - (x0 + e)) < 0.02 && Math.abs(q[1] - v) < 0.02); if (p) esq.push(p); }));
+    poly.esq = esq;
+    c.base = c.poly = poly; c.caja = cajaDe(poly); c.area = areaFirmada(poly); c.espigas = L.length;
+  });
+  res.listonesMal = [...new Set(res.listonesMal)]; res.lamasFinas = [...new Set(res.lamasFinas)];
+}
+
+// las piezas de los listones (después de los huecos y los módulos)
+function construirListones(res) {
+  const Rn = ranuradoP(), e = grosor(), cs = res.costillas.filter(c => c.ok && !res.listonesMal.includes(c.i));
+  res.listones = []; res.listonesPartidos = 0;
+  if (!res.listonesV.length || !cs.length) return;
+  const xs = cs.map(c => c.x).sort((p, q) => p - q), vuelo = Math.max(0, Rn.vuelo);
+  const xA = Math.min(...res.costillas.filter(c => c.ok).map(c => c.x)) - e / 2 - vuelo, xB = Math.max(...res.costillas.filter(c => c.ok).map(c => c.x)) + e / 2 + vuelo;
+  // tramos: los que dejan los huecos y los módulos (como los rastreles)
+  const Ls = res.listonesV.map(l => ({ j: l.j, v: l.v, tramos: usaHuecos() ? tramosRastrel(l.v, l.a, xA, xB) : [[xA, xB]] }));
+  const rast = res.rastreles; res.rastreles = Ls; cortarRastrelesModulos(res); res.rastreles = rast;
+  // y los que son más largos que el tablero, entre dos lamas
+  const LM = Math.max(300, Rn.largoMax || 2400);
+  const partir = ([p, q]) => {
+    const out = []; let ini = p;
+    while (q - ini > LM) {
+      let corte = null;
+      for (let k = 0; k < xs.length - 1; k++) { const m = (xs[k] + xs[k + 1]) / 2; if (m > ini + 50 && m - 1.5 <= ini + LM && xs[k + 1] - xs[k] > e + 4) corte = m; }
+      if (corte == null) break;
+      out.push([ini, corte - 1.5]); ini = corte + 1.5;
+    }
+    out.push([ini, q]); return out;
+  };
+  Ls.forEach(ll => {
+    const l = res.listonesV[ll.j], hS = l.hE + Math.max(0, Rn.holgura);
+    const ts = ll.tramos.flatMap(t => { const r = partir(t); if (r.length > 1) res.listonesPartidos++; return r; }).filter(([p, q]) => q - p > 20);
+    ts.forEach(([a0, b0], t) => {
+      const xsT = xs.filter(x => x - e / 2 > a0 + 2 && x + e / 2 < b0 - 2);
+      const etq = 'L' + (l.j + 1) + (ts.length > 1 ? LETRAS_TRAMO[t % 26] : '');
+      const pz = {
+        i: 0, k: res.listones.length, z: true, liston: true, pos: l.pos, etq, nombre: 'Listón ' + etq, v: l.v, u: e / 2, x: l.v, a: l.a, hE: l.hE, a0, b0, ok: true,
+        agujeros: [], ranuras: [], nVar: 0, huecos: [], ranurasX: xsT,
+        generar: () => [[a0, l.v - l.a / 2], [b0, l.v - l.a / 2], [b0, l.v + l.a / 2], [a0, l.v + l.a / 2]],
+        // ranura de cada lama, a derechas (es un hueco): w = grosor de la lama más la holgura
+        generarInt: w => xsT.map(x => [[x - w / 2, l.v - hS / 2], [x - w / 2, l.v + hS / 2], [x + w / 2, l.v + hS / 2], [x + w / 2, l.v - hS / 2]]),
+      };
+      pz.base = pz.poly = pz.generar(); pz.int = pz.generarInt(e + Math.max(0, Rn.holgura)); pz.caja = cajaDe(pz.poly);
+      pz.area = areaFirmada(pz.poly) - pz.int.reduce((s, h) => s + Math.abs(areaFirmada(h)), 0);
+      res.listones.push(pz);
+    });
+  });
+}
+
+function avisosRanurado(res, add) {
+  const Rn = ranuradoP(), e = grosor();
+  if (res.listonesSinClipper) { add('error', 'Falta la librería de recortes (ClipperLib): no se pueden hacer las espigas de las lamas.'); return; }
+  if (!res.listonesV.length) { add('error', `No caben los listones: las lamas miden menos que el listón de abajo (${fmt(Rn.anchoInf)} mm), el de arriba (${fmt(Rn.anchoSup)} mm)${Rn.intermedios ? ' y los intermedios' : ''} con sus márgenes.`); return; }
+  if (res.listonesMal.length) add('error', `La espiga no sale entera (la lama no llega a la pared a la altura del listón): ${cst(res.listonesMal)}. Mueve los márgenes o cambia el alto de los listones.`, res.listonesMal[0]);
+  if (res.lamasFinas.length) add('atencion', `Lamas muy poco profundas: detrás pierden ${fmt(e, 1)} mm (lo que ocupa el listón) y quedan finas o en trozos: ${cst(res.lamasFinas)}. Sube el fondo del panel.`, res.lamasFinas[0]);
+  if (res.listonesPartidos) add('info', `Los listones de más de ${fmt(Rn.largoMax)} mm se parten entre dos lamas (tramos a, b…): cada tramo se atornilla a la pared por separado.`);
+  if (partirActivo()) add('info', 'Lamas partidas: cada trozo de lama solo se sujeta si tiene al menos una espiga; pon listones intermedios cerca de las juntas.');
+}
 
 /* ===================== PLANTILLAS PARAMÉTRICAS =====================
    Cada plantilla genera el largo, las esquinas y los perfiles clave a partir de sus parámetros.
@@ -4041,7 +4169,7 @@ function dibujarPerfil(ctx, V) {
   if (P.tipo === 'pared') {
     const [xp] = V.aPantalla(0, 0);
     ctx.fillStyle = 'rgba(150,156,164,.28)'; ctx.fillRect(0, 0, xp, V.h); ctx.fillStyle = '#5f6b78'; ctx.font = '11px system-ui'; ctx.fillText('pared', Math.max(4, xp - 40), 46);
-    R.rastreles.forEach(rr => { const [a, y] = V.aPantalla(0, rr.v + P.pared.alto / 2), [b] = V.aPantalla(P.pared.grueso, 0); ctx.fillStyle = 'rgba(205,179,138,.6)'; ctx.fillRect(a, y, b - a, P.pared.alto * V.sc); });
+    R.rastreles.forEach(rr => { const [a, y] = V.aPantalla(0, rr.v + P.pared.alto / 2), [b] = V.aPantalla(P.pared.grueso, 0); ctx.fillStyle = 'rgba(205,179,138,.6)'; ctx.fillRect(a, y, b - a, P.pared.alto * V.sc); });    dibujarListonesPerfil(ctx, V);
   }
   // retícula: posición de los largueros
   if (P.tipo === 'reticula') {
@@ -4302,6 +4430,7 @@ function dibujarPerfilRelieve(ctx, V) {
   const cs = piezaSel();
   if (cs && cs.ok && !cs.z) { ctx.fillStyle = conAlfa(cssVar('--acento'), .13); ctx.strokeStyle = cssVar('--acento'); ctx.lineWidth = 2; V.camino(ctx, cs.poly); ctx.fill(); ctx.stroke(); }
   R.rastreles.forEach(rr => { const [a, y] = V.aPantalla(0, rr.v + P.pared.alto / 2), [b] = V.aPantalla(P.pared.grueso, 0); ctx.fillStyle = 'rgba(205,179,138,.6)'; ctx.fillRect(a, y, b - a, P.pared.alto * V.sc); });
+  dibujarListonesPerfil(ctx, V);
   ctx.fillStyle = cssVar('--acento'); ctx.font = '600 12.5px system-ui'; ctx.textAlign = 'center';
   ctx.fillText(`Forma desde ${{ texto: 'el texto', modelo: 'el modelo 3D', imagen: 'la imagen' }[P.relieve.fuente]}: se cambia en el panel izquierdo (lama ${cs ? cs.etq : ''})`, V.w / 2, 66);
   ctx.textAlign = 'left';
@@ -4374,13 +4503,26 @@ const piezaSel = () => R ? (UI.costilla < R.n ? R.costillas[UI.costilla] : R.otr
 function encuadrarCostilla() { const c = piezaSel(); if (c && c.ok) VC.encuadrar(c.caja, 40); else VC.pintar(); }
 function refrescarCostilla() {
   const c = piezaSel(); if (!c) return;
-  $('#tipoPieza').textContent = esPlano() ? 'Pieza' : esApilado() ? 'Capa' : c.disco ? 'Disco' : c.z ? 'Larguero' : P.tipo === 'pared' ? 'Lama' : 'Costilla';
+  $('#tipoPieza').textContent = esPlano() ? 'Pieza' : esApilado() ? 'Capa' : c.disco ? 'Disco' : c.liston ? 'Listón' : c.z ? 'Larguero' : P.tipo === 'pared' ? 'Lama' : 'Costilla';
   $('#numCost').textContent = c.etq;
   $('#infoCost').textContent = esApilado() ? `de ${R.capas} · de ${fmt(c.capa * grosor())} a ${fmt((c.capa + 1) * grosor())} mm de altura · ${fmt(c.caja.w)} × ${fmt(c.caja.h)} mm` + ((c.int || []).length ? ` · ${c.int.length} hueco${c.int.length > 1 ? 's' : ''}` : '') : esPlano() ? `${c.nombre} · ${PLANOS[c.plano].nombre.toLowerCase()} en ${PLANOS[c.plano].normal} = ${fmt(c.x)} mm · ${fmt(c.caja.w)} × ${fmt(c.caja.h)} mm · ${textoUnionesPieza(c)}` : c.disco ? `a ${fmt(c.v)} mm de altura · Ø ${fmt(2 * c.rD)} mm · ${R.n} ranuras`
+    : c.liston ? `${c.pos} · a ${fmt(c.v)} mm del borde · ${fmt(c.caja.w)} × ${fmt(c.caja.h)} mm · ${c.ranurasX.length} ranuras de ${fmt(grosor() + ranuradoP().holgura, 1)} × ${fmt(c.hE + ranuradoP().holgura, 1)} mm`
     : c.z ? `z = ${fmt(c.u)} mm · ${fmt(c.caja.w)} × ${fmt(c.caja.h)} mm · ${c.ranuras.length} ranuras`
     : `de ${R.n} · ${P.tipo === 'radial' ? 'ángulo' : 'x'} = ${textoPos(c.x)} · ${fmt(c.caja.w)} × ${fmt(c.caja.h)} mm` + (c.ranuras.length ? ` · ${c.ranuras.length} ${P.tipo === 'reticula' ? 'ranuras' : 'muescas'}` : '');
   $$('#listaCost li').forEach((li, i) => li.classList.toggle('sel', i === UI.costilla));
   if (esPlano()) refrescarPiezaSel();
+}
+
+// pared con listones ranurados: el listón (de perfil) detrás de la lama, con la ranura por donde entra la espiga
+function dibujarListonesPerfil(ctx, V) {
+  if (!montajeRanurado() || !R.listonesV) return;
+  const e = grosor(), sel = piezaSel(), hol = ranuradoP().holgura;
+  R.listonesV.forEach(l => {
+    const [a, y] = V.aPantalla(0, l.v + l.a / 2), [b] = V.aPantalla(e, 0), elegido = sel && sel.liston && sel.v === l.v;
+    ctx.fillStyle = elegido ? conAlfa(cssVar('--acento'), .45) : 'rgba(205,179,138,.6)'; ctx.fillRect(a, y, b - a, l.a * V.sc);
+    const [, yr] = V.aPantalla(0, l.v + (l.hE + hol) / 2); ctx.fillStyle = 'rgba(90,70,40,.35)'; ctx.fillRect(a, yr, b - a, (l.hE + hol) * V.sc);
+    ctx.fillStyle = '#7a5c34'; ctx.font = '11px system-ui'; ctx.textAlign = 'right'; ctx.fillText('L' + (l.j + 1), a - 4, y + l.a * V.sc / 2 + 4); ctx.textAlign = 'left';
+  });
 }
 
 /* ===================== HUECOS: VISTA PARA DIBUJARLOS Y PANEL =====================
@@ -4408,6 +4550,12 @@ function dibujarHuecos(ctx, V) {
       const rc = hor ? [r.v - Pa.alto / 2, a, Pa.alto, b - a] : [a, r.v - Pa.alto / 2, b - a, Pa.alto];
       const [x0, y0] = V.aPantalla(rc[0], rc[1] + rc[3]); ctx.fillRect(x0, y0, rc[2] * V.sc, rc[3] * V.sc);
     }));
+    // listones ranurados (detrás), cada tramo
+    ctx.fillStyle = 'rgba(160,120,70,.35)';
+    (R.listones || []).forEach(l => {
+      const rc = hor ? [l.v - l.a / 2, l.a0, l.a, l.b0 - l.a0] : [l.a0, l.v - l.a / 2, l.b0 - l.a0, l.a];
+      const [x0, y0] = V.aPantalla(rc[0], rc[1] + rc[3]); ctx.fillRect(x0, y0, rc[2] * V.sc, rc[3] * V.sc);
+    });
     // lamas vistas de frente (cada trozo)
     ctx.fillStyle = colorCostilla(.55); ctx.strokeStyle = colorCostilla(.9); ctx.lineWidth = 1;
     [...R.costillas.filter(c => c.ok), ...(R.trozos || []).filter(t => t.ok)].forEach(q => {
@@ -4907,6 +5055,14 @@ function construir3D() {
       caja.matrixAutoUpdate = false; caja.matrix.makeBasis(ex, ey, ez).setPosition((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
       caja.castShadow = true; caja.userData.extra = 'rastrel'; G.modelo.add(caja);
     }));
+    // listones ranurados: planos contra la pared, del tablero de las lamas (el contorno se pasa a x, y del mundo)
+    (R.listones || []).forEach(l => {
+      const aW = p => { const q = puntoMarco(marcoEn(p[0]), 0, p[1]); return [q[0], q[1]]; };
+      const ints = (l.int || []).map(h => { const hh = conHueso() ? huesoDePerro(h, h, fresaFab() / 2 / escalaFab()).poly : h; return hh.map(aW); });
+      const m = new T.Mesh(extruir(l.poly.map(aW), [], e, ints), mats); m.castShadow = m.receiveShadow = true;
+      m.position.set(0, 0, e / 2); m.userData = { i: l.i, liston: true };
+      G.modelo.add(m); G.largueros.push(m);
+    });
 
     if (Pa.verPared) {
       const mP = new T.MeshStandardMaterial({ color: '#e9e5de', roughness: .95 }); mP.userData.propio = true;
@@ -5124,6 +5280,7 @@ function colocarExplosion() {
     if (m.userData.modulo) return;
     if (m.userData.trozoX != null) { ponerEnMarco(m, marcoExpl(m.userData.trozoX)); return; }
     if (m.userData.disco) { m.position.set(0, m.userData.v, 0); return; }
+    if (m.userData.liston) { m.position.set(0, 0, e / 2 - ex * 140); return; }
     // en la retícula, la explosión levanta los largueros (así se ve cómo encajan)
     m.position.set(-P.largo / 2, ex * (G.alto || 400) * 1.1, -(m.userData.u - (R.uc || 0)));
   });
@@ -5179,7 +5336,7 @@ function camara(tipo) {
   const c = bb.getCenter(new T.Vector3()), radio = bb.getSize(new T.Vector3()).length() / 2;
   const fv = G.cam.fov * Math.PI / 180, fh = 2 * Math.atan(Math.tan(fv / 2) * G.cam.aspect);
   const d = radio / Math.sin(Math.min(fv, fh) / 2) * 1.04;
-  const dir = { tres4: [-0.55, 0.42, 0.72], frente: [0, 0.18, 1], lado: [-1, 0.18, 0.0001], arriba: [0, 1, 0.0001] }[tipo === 'encuadrar' ? 'tres4' : tipo];
+  const dir = { tres4: [-0.55, 0.42, 0.72], frente: [0, 0.18, 1], lado: [-1, 0.18, 0.0001], arriba: [0, 1, 0.0001], detras: [0.6, 0.3, -0.75] }[tipo === 'encuadrar' ? 'tres4' : tipo];
   const n = Math.hypot(...dir);
   G.cam.position.set(c.x + dir[0] / n * d, c.y + dir[1] / n * d, c.z + dir[2] / n * d); G.ctl.target.copy(c); G.ctl.update(); pedirRender();
 }
@@ -5496,6 +5653,17 @@ function iniciarPanel() {
   enlazar('#mdMedidas', () => { Md().medidas = $('#mdMedidas').value; cambio(); ponerPartir(); });
   enlazar('#mdHueco', () => { Md().hueco = clamp(+$('#mdHueco').value || 0, 0, 2000); cambio(); ponerPartir(); encuadrarSiHaceFalta(); });
   enlazar('#paHolgura', () => { P.pared.holgura = clamp(+$('#paHolgura').value || 0, 0, 3); cambio(); });
+  // montaje de la pared: rastreles o listones ranurados
+  enlazar('#paMontaje', () => {
+    P.pared.montaje = $('#paMontaje').value; const Rn = ranuradoP();
+    if (relieveActivo() && Rl().fondo < grosor() + (P.pared.montaje === 'ranurado' ? 15 : P.pared.grueso - grosor() + 15)) Rl().fondo = P.pared.montaje === 'ranurado' ? grosor() + 15 : P.pared.grueso + 15;
+    ponerMontaje(); cambio(P.pared.montaje === 'ranurado' ? 'Listones ranurados' : 'Rastreles');
+  });
+  const rn = (id, k, f) => enlazar(id, () => { ranuradoP()[k] = f(+$(id).value); $('#filaRnAInt').classList.toggle('oculto', !ranuradoP().intermedios); cambio(); });
+  rn('#rnInf', 'anchoInf', v => Math.max(20, v || 150)); rn('#rnSup', 'anchoSup', v => Math.max(20, v || 60));
+  rn('#rnInt', 'intermedios', v => clamp(Math.round(v || 0), 0, 8)); rn('#rnAInt', 'anchoInt', v => Math.max(20, v || 60));
+  rn('#rnEsp', 'espiga', v => Math.max(8, v || 40)); rn('#rnMInf', 'margenInf', v => Math.max(0, v || 0)); rn('#rnMSup', 'margenSup', v => Math.max(0, v || 0));
+  rn('#rnVuelo', 'vuelo', v => Math.max(0, v || 0)); rn('#rnHol', 'holgura', v => clamp(v || 0, 0, 3)); rn('#rnMax', 'largoMax', v => Math.max(300, v || 2400));
   enlazar('#paVer', () => { P.pared.verPared = $('#paVer').checked; construir3D(); });
   enlazar('#cClaves3d', () => { P.vista.claves = $('#cClaves3d').checked; construirClaves3D(); });
   enlazar('#rNum', () => { P.reticula.num = clamp(Math.round(+$('#rNum').value || 1), 1, 20); cambio(P.reticula.num + ' largueros'); });
@@ -5628,6 +5796,7 @@ function ponerControles() {
   const Ra = P.radial; $('#raNum').value = P.costillas.numero; $('#raTubo').value = Ra.tubo; $('#raHolTubo').value = Ra.holguraTubo; $('#raDiscos').value = Ra.discos; $('#raRDisco').value = Ra.rDisco; $('#raHolgura').value = Ra.holgura;
   ponerPartir();
   $('#plHolgura').value = planoP().holgura; $('#plCunas').checked = !!planoP().cunas; $('#plAsiento').checked = planoP().asiento !== false; $('#plFlexion').checked = planoP().flexion !== false; $('#plHerraje').value = planoP().herraje || 'no'; $('#plTubillon').checked = planoP().tubillones !== false; $('#plBarrilCiego').checked = planoP().barrilCiego !== false; $('#plTubillon').disabled = $('#plHerraje').value === 'no'; $('#plBarrilCiego').disabled = $('#plHerraje').value !== 'barril'; $('#plPersona').value = planoP().persona; $('#plCarga').value = planoP().cargaBalda; $('#plSolTipo').value = solapeP().tipo; $('#plSolDiam').value = solapeP().diam; $('#plSolN').value = solapeP().n; $('#pzRejilla').value = $('#kRejilla').value;
+  ponerMontaje();
   const Pa = P.pared; $('#paNum').value = Pa.rastreles; $('#paAlto').value = Pa.alto; $('#paGrueso').value = Pa.grueso; $('#paMargen').value = Pa.margen; $('#paHolgura').value = Pa.holgura; $('#paVer').checked = Pa.verPared;
   $('#cClaves3d').checked = P.vista.claves !== false;
   const Fg = P.figura; $('#fgAlto').value = Fg.alto; $('#fgEje').value = Fg.eje; $('#fgGiro').value = String(Fg.giro || 0); $('#fgMin').value = Fg.minArea; $('#fgUnir').checked = Fg.unir !== false;
@@ -5696,7 +5865,7 @@ function refrescarListas() {
   const ul = $('#listaCost'); ul.innerHTML = '';
   [...R.costillas, ...R.otras].forEach(c => {
     const li = document.createElement('li'); li.className = c.i === UI.costilla ? 'sel' : '';
-    li.innerHTML = `<span class="icono">${malas.has(c.i) ? '<span class="mal">!</span>' : c.plano ? { lado: '◧', frente: '▭', horizontal: '▱' }[c.plano] : c.disco ? '◎' : c.z ? '▬' : '▮'}</span><span class="nom">${c.nombre}</span><span class="med">${c.ok ? fmt(c.caja.w) + ' × ' + fmt(c.caja.h) : 'vacía'}</span>`;
+    li.innerHTML = `<span class="icono">${malas.has(c.i) ? '<span class="mal">!</span>' : c.plano ? { lado: '◧', frente: '▭', horizontal: '▱' }[c.plano] : c.disco ? '◎' : c.liston ? '▭' : c.z ? '▬' : '▮'}</span><span class="nom">${c.nombre}</span><span class="med">${c.ok ? fmt(c.caja.w) + ' × ' + fmt(c.caja.h) : 'vacía'}</span>`;
     li.onclick = () => selCostilla(c.i);
     ul.appendChild(li);
   });
@@ -5863,6 +6032,16 @@ function dialogoPiezaDXF() {
   });
 }
 
+// pared: campos del montaje elegido (rastreles o listones ranurados)
+function ponerMontaje() {
+  const ran = P.pared.montaje === 'ranurado', Rn = ranuradoP();
+  $('#paMontaje').value = ran ? 'ranurado' : 'rastreles';
+  $('#paRanCampos').classList.toggle('oculto', !ran); $('#paRastCampos').classList.toggle('oculto', ran);
+  $('#rnInf').value = Rn.anchoInf; $('#rnSup').value = Rn.anchoSup; $('#rnInt').value = Rn.intermedios; $('#rnAInt').value = Rn.anchoInt; $('#rnEsp').value = Rn.espiga;
+  $('#rnMInf').value = Rn.margenInf; $('#rnMSup').value = Rn.margenSup; $('#rnVuelo').value = Rn.vuelo; $('#rnHol').value = Rn.holgura; $('#rnMax').value = Rn.largoMax;
+  $('#filaRnAInt').classList.toggle('oculto', !Rn.intermedios);
+}
+
 /* ===================== FABRICACIÓN: TABLEROS, DXF, SVG, DESPIECE ===================== */
 const TABLEROS = [
   { n: '2440 × 1220 (estándar)', a: 2440, h: 1220 },
@@ -5902,7 +6081,7 @@ const grosorDe = c => enMaqueta() ? grosorFab() : (c.grosorPieza || grosor());  
 const vetaOn = () => P.cnc.veta === 'si';
 function vetaDe(c) { const v = (P.cnc.vetaPiezas || {})[c.nombre]; return v === 'y' || v === 'libre' ? v : 'x'; }
 function ponVeta(c, v) { const m = P.cnc.vetaPiezas = P.cnc.vetaPiezas || {}; if (v === 'x') delete m[c.nombre]; else m[c.nombre] = v; }
-const holguraRanuraFab = () => enMaqueta() ? P.maqueta.holgura : P.tipo === 'radial' ? P.radial.holgura : P.tipo === 'plano' ? planoP().holgura : P.reticula.holgura;
+const holguraRanuraFab = () => enMaqueta() ? P.maqueta.holgura : P.tipo === 'radial' ? P.radial.holgura : P.tipo === 'plano' ? planoP().holgura : montajeRanurado() ? ranuradoP().holgura : P.reticula.holgura;
 function geoFab(c) {
   const k = escalaFab();
   // las ranuras se rehacen con el grosor de fabricación (el de la maqueta, si lo es)
@@ -5910,6 +6089,7 @@ function geoFab(c) {
   let base = c.poly, esq = [];
   if (c.generar) { base = c.generar(wF); esq = base.esq || []; }
   else if (c.ranuras && c.ranuras.length) { const rr = ranurar(c.base, c.ranuras, wF); base = rr.poly; esq = rr.esq; }
+  else if (c.poly && c.poly.esq && c.poly.esq.length && !c.conHuecos) esq = c.poly.esq;   // espigas de las lamas (listones ranurados)
   // hueso de perro en las esquinas interiores de ranuras y muescas (radio de la fresa)
   let huesosMal = 0, nHuesos = 0;
   if (conHueso() && esq.length) { const h = huesoDePerro(base, esq, fresaFab() / 2 / k); base = h.poly; huesosMal = h.fallan; nHuesos = esq.length - h.fallan; }
@@ -6142,7 +6322,7 @@ function previsualizarFab() {
     else info.push(`<span style="color:#b26b00">${nE} esquinas interiores en ranuras y muescas sin hueso de perro: con fresa quedarán redondeadas y no encajarán del todo.</span>`);
     if (fr && (P.tipo === 'reticula' || esPlano()) && fr > anchoR - 0.2) info.push(`<span style="color:var(--peligro)">La fresa de Ø ${fmt(fr, 1)} mm no cabe en las ranuras de ${fmt(anchoR, 2)} mm.</span>`);
   }
-  if (P.cnc.arcos && ps.length) { const p0 = ps[0], cc = contornoCNC(p0.g.poly); info.push(`Contornos con arcos: la ${esc(p0.c.nombre.toLowerCase())} pasa de ${p0.g.poly.length} puntos a ${cc.pts.length} tramos (${cc.b.filter(v => v).length} arcos).`); }
+  if (P.cnc.arcos && ps.length) { const p0 = ps.find(q => !q.c.z) || ps[0], cc = contornoCNC(p0.g.poly); info.push(`Contornos con arcos: ${/^(list|larg|disc|tabl|m[oó]d|troz)/i.test(p0.c.nombre) ? 'el' : 'la'} ${esc(p0.c.nombre.toLowerCase())} pasa de ${p0.g.poly.length} puntos a ${cc.pts.length} tramos (${cc.b.filter(v => v).length} arcos).`); }
   info.push(esApilado() ? `${R.capas} capas de ${fmt(grosorFab(), 1)} mm · huecos de las llaves con ${fmt(apiladoP().holgura, 2)} mm de holgura${apiladoP().hilo ? ' · con entrada del hilo' : ''}${apiladoP().grabar ? ' · el contorno de la capa de encima, en GRABADO' : ''}.` : P.tipo === 'reticula' || esPlano() ? `Ranuras${esPlano() ? ' y cajas' : ''} de ${fmt(grosorFab() + holguraRanuraFab(), 2)} mm · grosor del tablero ${fmt(grosorFab(), 1)} mm.` : `Agujeros: Ø ${fmt(2 * radioFab(), 2)} mm · grosor del tablero ${fmt(grosorFab(), 1)} mm.`);
   $('#fInfo').innerHTML = info.join('<br>');
 }
@@ -6297,6 +6477,12 @@ function listaCompra() {
   }
   if (P.tipo === 'pared') {
     const Pa = P.pared;
+    if (montajeRanurado()) {
+      const nL = (R.listones || []).length, largo = (R.listones || []).reduce((s, l) => s + (l.b0 - l.a0), 0) * k;
+      L.push([`Listones ranurados (salen del mismo tablero, ${fmt(grosorFab(), 1)} mm)`, nL ? `${nL} piezas, ${fmt(largo / 1000, 2)} m en total` : 'no caben']);
+      if (!maq) { L.push(['Tacos y tornillos para la pared', `${(R.listones || []).reduce((s, l) => s + Math.max(2, Math.ceil((l.b0 - l.a0) / 400)), 0)} (uno cada 40 cm de listón)`]); L.push(['Cola (opcional)', 'una gota en cada espiga si las lamas no van a desmontarse']); }
+      return L;
+    }
     if (R.rastreles.length) L.push([`Rastrel (listón) de ${fmt(Pa.alto * k, 1)} × ${fmt(Pa.grueso * k, 1)} mm`, textoRastreles(k, cm)]);
     else L.push(['Tablero trasero (o escuadras)', `${fmt(cm.rastrel || P.largo * k)} × ${fmt((G.alto || 0) * k)} mm`]);
     if (!maq) { L.push(['Tacos y tornillos para la pared', `${R.rastreles.length * Math.max(2, Math.ceil(cm.rastrel / 500))} (uno cada 50 cm de rastrel)`]); L.push(['Tornillos o cola para las lamas', `${R.n * Math.max(1, R.rastreles.length)} (uno en cada cruce con un rastrel)`]); }
@@ -6316,8 +6502,8 @@ function filasDespiece() {
   const mat = enMaqueta() ? `Maqueta ${fmt(P.maqueta.grosor, 1)} mm` : MATERIALES[P.costillas.material].nombre;
   return piezasFab().map(c => {
     const g = geoFab(c), rad = P.tipo === 'radial' && !c.disco;
-    return { n: c.etq, nombre: c.nombre, x: (c.disco ? c.v : c.z ? c.u : c.x) * (rad ? 1 : escalaFab()), eje: c.plano ? PLANOS[c.plano].normal : c.disco ? 'altura' : c.z ? 'z' : rad ? 'ángulo' : 'x',
-      ranuras: c.ranuras.length + (c.disco ? R.n : 0), w: g.caja.w, h: g.caja.h, e: grosorDe(c), area: g.area, ag: g.agujeros.length, dA: g.agujeros.length ? fmt(2 * g.agujeros[0][2], 2) : '', mat };
+    return { n: c.etq, nombre: c.nombre, x: (c.disco || c.liston ? c.v : c.z ? c.u : c.x) * (rad ? 1 : escalaFab()), eje: c.plano ? PLANOS[c.plano].normal : c.disco || c.liston ? 'altura' : c.z ? 'z' : rad ? 'ángulo' : 'x',
+      ranuras: c.ranuras.length + (c.disco ? R.n : 0) + (c.liston ? c.ranurasX.length : 0), w: g.caja.w, h: g.caja.h, e: grosorDe(c), area: g.area, ag: g.agujeros.length, dA: g.agujeros.length ? fmt(2 * g.agujeros[0][2], 2) : '', mat };
   });
 }
 function abrirDespiece() {
@@ -6523,7 +6709,7 @@ function planoPDF(F = null) {   // F: opciones de la ficha de práctica (enuncia
     [P.tipo === 'pared' ? 'Lamas' : 'Costillas', `${R.n} de ${fmt(e, 1)} mm`],
     ...(P.tipo === 'radial' ? [['Ángulo entre costillas', `${fmt(R.sep, 1)}°`], ['Tubo central', `Ø ${fmt(P.radial.tubo * k, 1)} mm`], ['Discos de unión', `${R.discos.length}`]]
       : [['Separación entre centros', `${fmt(cm.sep, 1)} mm${disposicion() === 'curva' ? ' (en el eje de la curva)' : ''}`], ['Hueco entre costillas', `${fmt(Math.max(0, cm.hueco), 1)} mm`]]),
-    ...(P.tipo === 'pared' ? [['Rastreles', R.rastreles.length ? `${R.rastreles.length} de ${fmt(P.pared.alto * k, 1)} × ${fmt(P.pared.grueso * k, 1)} mm` : 'sin rastreles']] : []),
+    ...(montajeRanurado() ? [['Listones ranurados', `${R.listonesV.length} (${R.listones.length} piezas), espigas de ${R.listonesV.map(l => fmt(l.hE * k)).join(' / ')} mm`]] : P.tipo === 'pared' ? [['Rastreles', R.rastreles.length ? `${R.rastreles.length} de ${fmt(P.pared.alto * k, 1)} × ${fmt(P.pared.grueso * k, 1)} mm` : 'sin rastreles']] : []),
     ['Material', maq ? `Maqueta de ${fmt(P.maqueta.grosor, 1)} mm` : MATERIALES[P.costillas.material].nombre],
     ...(P.tipo === 'radial' || P.tipo === 'pared' ? [] : ret ? [['Largueros', `${R.largueros.length} de ${fmt(e, 1)} mm`], ['Cruces a media madera', `${R.cruces.length}, ranura de ${fmt(grosorFab() + holguraRanuraFab(), 2)} mm`]] : [
     ['Varillas', maq ? `${cm.varillas.length} de Ø ${fmt(P.maqueta.diam, 1)} mm` : `${cm.varillas.length} × ${VARILLA_TIPOS[V.tipo].nombre} Ø ${V.diam}`],
@@ -6645,6 +6831,29 @@ function planoPDF(F = null) {   // F: opciones de la ficha de práctica (enuncia
     }
   }
 
+  // ---- listones ranurados (pared): 4 por hoja, a lo ancho ----
+  const ls = (R.listones || []).filter(l => l.ok);
+  if (montajeRanurado() && ls.length) {
+    const zw = W - 2 * M - 10, zh = (H - 2 * M - 26) / 4, cs0 = R.costillas;
+    const s6 = Math.min((zw - 16) / Math.max(...ls.map(l => l.caja.w)), (zh - 16) / Math.max(...ls.map(l => l.caja.h)));
+    for (let h0 = 0; h0 < ls.length; h0 += 4) {
+      cabecera(`3b. Listones ranurados ${ls[h0].etq} a ${ls[Math.min(ls.length, h0 + 4) - 1].etq} (a la misma escala, 1:${fmt(k / s6, 0)} aprox.)`);
+      ls.slice(h0, h0 + 4).forEach((l, j) => {
+        const g = geoFab(l), cy = M + 20 + j * zh, ox = M + 5, oy = cy + zh - 8;
+        const PX = x => ox + (x - l.caja.x0) * s6, PY = v => oy - (v - l.caja.y0) * s6;
+        D.relleno([240, 228, 208]).trazo(madera).grosor(0.3).poli(l.poly.map(p => [PX(p[0]), PY(p[1])]), true, 'b');
+        D.relleno([255, 255, 255]).grosor(0.15); (l.int || []).forEach(h => D.poli(h.map(p => [PX(p[0]), PY(p[1])]), true, 'b'));
+        D.relleno([0, 0, 0]).trazo();
+        const paso = Math.max(1, Math.ceil(l.ranurasX.length / 30));
+        l.ranurasX.forEach((x, q) => { if (q % paso && q !== l.ranurasX.length - 1) return; const c = cs0.find(cc => Math.abs(cc.x - x) < 0.01); D.texto(PX(x), PY(l.caja.y1) - 1.2, c ? String(c.i + 1) : '', { pt: 5.5, al: 'c', col: gris }); });
+        D.texto(PX(l.caja.x1) + 2, PY(l.v) + 2.2, l.etq, { pt: 11, b: true, col: azul });
+        const xs = l.ranurasX, d0 = xs.length ? (xs[0] - l.a0) * k : 0, pasoX = xs.length > 1 ? (xs[xs.length - 1] - xs[0]) / (xs.length - 1) * k : 0;
+        D.texto(M, cy + 3, `Listón ${l.etq} (${l.pos})`, { pt: 9, b: true });
+        D.texto(W - M, cy + 3, `${fmt(g.caja.w, maq ? 1 : 0)} × ${fmt(g.caja.h, maq ? 1 : 0)} mm · ${xs.length} ranuras de ${fmt(grosorFab() + ranuradoP().holgura, 1)} × ${fmt((l.hE + ranuradoP().holgura) * k, 1)} mm · la 1.ª a ${fmt(d0 - (grosorFab() + ranuradoP().holgura) / 2, 1)} mm del extremo${pasoX ? ` · cada ${fmt(pasoX, 1)} mm` : ''} (números: lama que encaja)`, { pt: 7.5, al: 'r', col: gris });
+      });
+    }
+  }
+
   // ---- muebles de los huecos: lista de tableros ----
   const mods = (R.modulos || []);
   if (huecosActivos().length) {
@@ -6693,6 +6902,13 @@ function planoPDF(F = null) {   // F: opciones de la ficha de práctica (enuncia
     `Encaja las costillas de una en una, en orden (1 a ${R.n}): cada una entra de lado en las ranuras de los discos y su muesca abraza el disco.`,
     'Comprueba que todas quedan a su ángulo y a la misma altura; encola si se quiere fijo.',
     maq ? 'Mira la maqueta desde todos los lados antes de cortar la pieza real.' : 'Acabado y, si es lámpara, usa una bombilla LED (no calienta) y un florón para colgarla.',
+  ] : montajeRanurado() ? [
+    `Corta las ${R.n} lamas, con sus espigas detrás, y los ${R.listones.length} listones (${R.listones.map(l => l.etq).join(', ')}) en ${tabla2}. Las ranuras son de ${fmt(grosorFab() + ranuradoP().holgura, 1)} mm con hueso de perro en las esquinas: prueba antes una espiga en un retal.`,
+    'Lija las rebabas de las ranuras y de las espigas: la espiga tiene que entrar a mano, con un poco de roce.',
+    `Marca en la pared, con nivel, la altura de cada listón (hoja 2): el de abajo (L1) hace de base. Atorníllalos con tacos (uno cada 40 cm)${R.listones.some(l => /[a-z]$/.test(l.etq)) ? '; los tramos a, b… de un mismo listón van seguidos, con las ranuras a la misma distancia' : ''}.`,
+    `Mete las lamas de la 1 a la ${R.n}, cada una con sus espigas en las ranuras de su columna: primero la de abajo y después empuja hasta que la lama apoye en los listones.`,
+    'Si no se van a desmontar, una gota de cola en cada espiga. Empieza por el centro si quieres que el dibujo quede centrado.',
+    'Acabado: mejor antes de montar (aceite, barniz o pintura), para llegar a todas las caras.',
   ] : P.tipo === 'pared' ? [
     `Corta las ${R.n} lamas en ${tabla2}${R.rastreles.length ? `, con sus muescas de ${fmt((P.pared.alto + P.pared.holgura) * k, 1)} × ${fmt(P.pared.grueso * k, 1)} mm detrás` : ''}.`,
     R.rastreles.length ? `Corta los rastreles de ${fmt(P.pared.alto * k, 1)} × ${fmt(P.pared.grueso * k, 1)} mm: ${textoRastreles(k, cm)}.` : 'Prepara el tablero trasero (o las escuadras) donde irán las lamas.',
@@ -6866,7 +7082,7 @@ function hojaRadial(D, cabecera, tabla, o) {
 // hoja 2 de la pared: alzado con las lamas y los rastreles
 function hojaPared(D, cabecera, tabla, o) {
   const { M, W, k, gris, azul, madera, cm } = o;
-  cabecera('2. Alzado de la pared, rastreles y orden de colocación');
+  cabecera(`2. Alzado de la pared, ${montajeRanurado() ? 'listones ranurados' : 'rastreles'} y orden de colocación`);
   const cs = R.costillas.filter(c => c.ok), Pa = P.pared, e = grosor(), hor = P.relieve && P.relieve.orient === 'h', tz = (R.trozos || []).filter(t => t.ok);
   // rectángulo de cada lama visto de frente (X, Y del mundo)
   const rect = c => { const m = marcoEn(c.x), a = puntoMarco(m, 0, c.caja.y0), b = puntoMarco(m, 0, c.caja.y1), g = ejeGrosor(m);
@@ -6877,13 +7093,18 @@ function hojaPared(D, cabecera, tabla, o) {
   const altaP = (Y1 + 20) / (X1 - X0 + 80) > 0.75;
   const zona = altaP ? { x: M + 10, y: M + 24, w: (W - 2 * M - 20) * 0.42, h: (D.p ? D.p.h : 210) - 2 * M - 40 } : { x: M + 10, y: M + 24, w: W - 2 * M - 20, h: 100 }, s = Math.min(zona.w / (X1 - X0 + 80), zona.h / (Y1 + 20));
   const PX = x => zona.x + (x - X0 + 40) * s, PY = v => zona.y + zona.h - v * s;
-  D.texto(zona.x, zona.y - 4, `Alzado (de frente): ${R.n} lamas ${hor ? 'horizontales' : 'verticales'} numeradas y ${R.rastreles.length} rastreles detrás.`, { pt: 8.5, col: gris });
+  D.texto(zona.x, zona.y - 4, `Alzado (de frente): ${R.n} lamas ${hor ? 'horizontales' : 'verticales'} numeradas y ${montajeRanurado() ? R.listones.length + ' listones ranurados' : R.rastreles.length + ' rastreles'} detrás.`, { pt: 8.5, col: gris });
   D.relleno([205, 179, 138]);
   R.rastreles.forEach(r => (r.tramos || [[cs[0].x - e / 2 - 30, cs[cs.length - 1].x + e / 2 + 30]]).forEach(([xa, xb]) => {
     const a = puntoMarco(marcoEn(xa), 0, r.v), b = puntoMarco(marcoEn(xb), 0, r.v);
     if (hor) D.rect(PX(a[0] - Pa.alto / 2), PY(Math.max(a[1], b[1])), Pa.alto * s, Math.abs(b[1] - a[1]) * s, 'f');
     else D.rect(PX(Math.min(a[0], b[0])), PY(r.v + Pa.alto / 2), Math.abs(b[0] - a[0]) * s, Pa.alto * s, 'f');
   }));
+  (R.listones || []).forEach(l => {
+    const a = puntoMarco(marcoEn(l.a0), 0, l.v), b = puntoMarco(marcoEn(l.b0), 0, l.v);
+    if (hor) D.rect(PX(a[0] - l.a / 2), PY(Math.max(a[1], b[1])), l.a * s, Math.abs(b[1] - a[1]) * s, 'f');
+    else D.rect(PX(Math.min(a[0], b[0])), PY(l.v + l.a / 2), Math.abs(b[0] - a[0]) * s, l.a * s, 'f');
+  });
   D.relleno([226, 205, 172]).trazo(madera).grosor(0.15);
   rs.forEach(r => D.rect(PX(r[0]), PY(r[3]), Math.max(0.3, (r[2] - r[0]) * s), Math.max(0.3, (r[3] - r[1]) * s), 'b'));
   // módulos: una raya discontinua entre uno y otro, y su nombre con su medida
@@ -6905,7 +7126,9 @@ function hojaPared(D, cabecera, tabla, o) {
   D.relleno([0, 0, 0]).trazo();
   const paso = Math.max(1, Math.ceil(cs.length / (hor ? 25 : 40)));
   cs.forEach((c, i) => { if (i % paso === 0 || i === cs.length - 1) { const r = rs[i]; if (hor) D.texto(PX(r[0]) - 2, PY((r[1] + r[3]) / 2) + 1.2, String(c.i + 1), { pt: 6.5, al: 'r', col: azul }); else D.texto(PX((r[0] + r[2]) / 2), PY(r[3]) - 1.5, String(c.i + 1), { pt: 6.5, al: 'c', col: azul }); } });
-  const filas = [{ titulo: hor ? 'Rastreles (posición de su centro desde la izquierda)' : 'Rastreles (altura de su centro desde abajo)' }];
+  const nomM = montajeRanurado() ? 'Listones ranurados' : 'Rastreles';
+  const filas = [{ titulo: hor ? nomM + ' (posición de su centro desde la izquierda)' : nomM + ' (altura de su centro desde abajo)' }];
+  if (montajeRanurado()) (R.listonesV || []).forEach(l => { const ts = R.listones.filter(q => q.v === l.v); filas.push([`Listón L${l.j + 1} (${l.pos})`, `a ${fmt(l.v * k)} mm · ancho ${fmt(l.a * k)} mm · espiga ${fmt(l.hE * k)} mm · ` + (ts.length > 1 ? `${ts.length} trozos: ${ts.map(q => fmt((q.b0 - q.a0) * k)).join(' + ')} mm` : `largo ${fmt(ts.length ? (ts[0].b0 - ts[0].a0) * k : 0)} mm`)]); });
   R.rastreles.forEach(r => { const ts = (r.tramos || []).map(([a, b]) => fmt((b - a) * k)); filas.push([`Rastrel ${r.j + 1}`, `a ${fmt(r.v * k)} mm · ${fmt(Pa.alto * k, 1)} × ${fmt(Pa.grueso * k, 1)} mm · ` + (ts.length > 1 ? `${ts.length} trozos: ${ts.join(' + ')} mm` : `${ts[0] || fmt(cm.rastrel)} mm`)]); });
   if ((R.modulosPared || []).length > 1) filas.push([`${R.modulosPared.length} módulos ${hor ? 'a lo alto' : 'a lo ancho'}`, R.modulosPared.map((m, j) => `M${j + 1}: lamas ${m.desde + 1}–${m.hasta + 1}, ${fmt(m.ancho * k)} mm`).join(' · ')]);
   filas.push(['Separación entre lamas', `${fmt(cm.sep, 1)} mm entre centros (hueco ${fmt(Math.max(0, cm.hueco), 1)} mm${huecoModulos() && (R.modulosPared || []).length > 1 ? `; entre módulos, ${fmt((Math.max(0, cm.hueco / k) + huecoModulos()) * k, 1)} mm` : ''})`]);
@@ -7378,7 +7601,7 @@ function recorrerPiezas3D(opc, fn) {
     if (ud.extra === 'pared') return;
     if (ud.extra === 'rastrel') { if (!opc.herrajes) return; nombre = 'Rastrel ' + (++nRas); color = colorDe(m); grupo = 'rastreles'; }
     else if (ud.extra === 'tubo' || ud.var) { if (!opc.herrajes) return; nombre = ud.extra === 'tubo' ? 'Tubo central' : 'Varilla ' + (++nVar); color = colorDe(m); grupo = 'herrajes'; }
-    else if (ud.z || ud.disco || ud.trozoX != null || ud.modulo) { nombre = nomOtra(ud.i); color = hexTablero(); grupo = 'tablero'; }   // también los trozos de lama y los muebles de los huecos
+    else if (ud.z || ud.disco || ud.liston || ud.trozoX != null || ud.modulo) { nombre = nomOtra(ud.i); color = hexTablero(); grupo = 'tablero'; }   // también los trozos de lama y los muebles de los huecos
     else if (ud.x != null) { const c = R.costillas[ud.i]; nombre = c ? c.nombre : 'Costilla ' + (ud.i + 1); color = hexTablero(); grupo = 'tablero'; }
     else return;
     fn(m, nombre, color, grupo);
@@ -7818,6 +8041,7 @@ function calcularPresupuesto() {
   }
   if (P.tipo === 'radial' && cm.tubo) filas.push(['Tubo central (m)', Math.round(cm.tubo / 10) / 100, B.varilla]);
   if (P.tipo === 'pared' && R.rastreles.length) filas.push(['Rastrel (m)', Math.round(trozosRastreles(k).reduce((a, b) => a + b, 0) / 10) / 100, B.rastrel]);
+  if (montajeRanurado() && !maq && (R.listones || []).length) filas.push(['Tacos y tornillos para los listones', (R.listones || []).reduce((s, l) => s + Math.max(2, Math.ceil((l.b0 - l.a0) / 400)), 0), B.taco + B.tornillo]);
   if (esPlano()) {
     const nF = R.uniones.reduce((s, u) => s + (u.puntos || []).length, 0);
     if (nF) filas.push([solapeP().tipo === 'tornillos' ? 'Tornillos' : 'Tacos de madera', nF, solapeP().tipo === 'tornillos' ? B.tornillo : B.taco]);
@@ -8319,7 +8543,7 @@ function iniciar() {
   requestAnimationFrame(() => { ajustar3D(); VP.ajustar(); VC.ajustar(); cargarProyecto(P, true); });
 }
 // para las pruebas automáticas
-window.MadeRebanadas = { get P() { return P; }, get R() { return R; }, get G() { return G; }, calcular: () => { const t = performance.now(); R = calcular(); return performance.now() - t; }, autoVar: () => autoVarillas(P.varillas.autoN), construir3D: () => { const t = performance.now(); construir3D(); return performance.now() - t; }, cargar: o => cargarProyecto(validarProyecto(o)), dxf: () => dxf(), svg: () => svg(), plano: () => planoPDF(), malla3D: o => piezasMalla3D(o || {}), pieza: i => piezaCalcador([...R.costillas, ...R.otras][i]), geo: i => geoFab([...R.costillas, ...R.otras][i]), camara: t => camara(t), selCostilla: i => selCostilla(i), slugEjemplo: n => slugEjemplo(n), formasTexto: h => formasTexto(h), leerSVG: t => leerSVG(t), leerMalla: (b, n) => leerMalla(b, n), polyVista: i => { const c = [...R.costillas, ...R.otras][i]; return { poly: c.poly, vista: polyVista(c.poly), esq: c.poly.esq || [] }; }, presupuesto: () => calcularPresupuesto(), geoFab: i => geoFab(R.costillas[i]), ficha: () => fichaPDF(), flexion: () => analisisFlexion(R).map(c => ({ pieza: c.H.nombre, asiento: !!c.asiento, L: c.L, vuelo: c.vuelo, flecha: c.flecha, lim: c.lim, seg: c.seg })), prueba: o => { const g = geoPrueba(o); return { g, dxf: dxfPrueba(g), svg: svgPrueba(g) }; }, ordenMontaje: () => ordenMontaje(), montaje: () => montajeAnimado(), cerradas: o => piezasCerradas(o || { zArriba: true, escala: 1, herrajes: true }),
+window.MadeRebanadas = { get P() { return P; }, get R() { return R; }, get G() { return G; }, calcular: () => { const t = performance.now(); R = calcular(); return performance.now() - t; }, autoVar: () => autoVarillas(P.varillas.autoN), construir3D: () => { const t = performance.now(); construir3D(); return performance.now() - t; }, cargar: o => cargarProyecto(validarProyecto(o)), dxf: () => dxf(), svg: () => svg(), plano: () => planoPDF(), malla3D: o => piezasMalla3D(o || {}), pieza: i => piezaCalcador([...R.costillas, ...R.otras][i]), geo: i => geoFab([...R.costillas, ...R.otras][i]), camara: t => camara(t), selCostilla: i => selCostilla(i), slugEjemplo: n => slugEjemplo(n), formasTexto: h => formasTexto(h), leerSVG: t => leerSVG(t), leerMalla: (b, n) => leerMalla(b, n), polyVista: i => { const c = [...R.costillas, ...R.otras][i]; return { poly: c.poly, vista: polyVista(c.poly), esq: c.poly.esq || [] }; }, presupuesto: () => calcularPresupuesto(), geoFab: i => geoFab(i < R.n ? R.costillas[i] : R.otras[i - R.n]), ficha: () => fichaPDF(), flexion: () => analisisFlexion(R).map(c => ({ pieza: c.H.nombre, asiento: !!c.asiento, L: c.L, vuelo: c.vuelo, flecha: c.flecha, lim: c.lim, seg: c.seg })), prueba: o => { const g = geoPrueba(o); return { g, dxf: dxfPrueba(g), svg: svgPrueba(g) }; }, ordenMontaje: () => ordenMontaje(), montaje: () => montajeAnimado(), cerradas: o => piezasCerradas(o || { zArriba: true, escala: 1, herrajes: true }),
   leerDXF: t => leerDXF(t), colocar: () => colocarEnTableros(fabActual()), compra: () => listaCompra(), despiece: () => filasDespiece(), csvCortes: () => { let out; const d0 = descargar; descargar = (n, c) => { out = c; }; try { exportarCSVCortes(); } finally { descargar = d0; } return out; }, vetaDe: c => vetaDe(c), ponVeta: (c, v) => ponVeta(c, v),
   pantallaPunto: i => { const k = claveActual().pts[i], r = $('#cPerfil').getBoundingClientRect(), q = VP.aPantalla(k[0], k[1]); return [r.left + q[0], r.top + q[1]]; },
   pantallaHueco: i => { const c = centroHueco(P.huecos[i]), r = $('#cHuecos').getBoundingClientRect(), q = VH.aPantalla(c[0], c[1]); return [r.left + q[0], r.top + q[1]]; },

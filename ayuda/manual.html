@@ -50,7 +50,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
 
 <header class="port">
   <h1>Made-rebanadas</h1>
-  <p>Manual de uso · versión 1.6 · Muebles orgánicos hechos con costillas de tablero, sin internet · Por Eloi A.A.</p>
+  <p>Manual de uso · versión 1.7 · Muebles orgánicos hechos con costillas de tablero, sin internet · Por Eloi A.A.</p>
 </header>
 
 <figure><img src="img/portada.jpg" alt="Banco ondulado hecho con costillas de contrachapado"></figure>
@@ -292,7 +292,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
   <img src="img/pared_panel.png" alt="Apartado Pared">
   <div>
     <ul>
-      <li><b>Rastreles</b>: listones horizontales atornillados a la pared. Cada lama lleva detrás una muesca por rastrel y encaja en ellos.</li>
+      <li><b>Montaje</b>: <b>rastreles</b> (listones horizontales atornillados a la pared; cada lama lleva detrás una muesca por rastrel y encaja en ellos) o <b>listones ranurados</b> (más abajo).</li>
       <li><b>Alto</b> y <b>grueso</b> del rastrel, <b>margen</b> arriba y abajo y <b>holgura</b> de la muesca.</li>
       <li>Al pasar a Panel de pared, el programa propone <b>tablero de 12 mm</b> y <b>separación de 26 mm</b> (hueco de 14 mm): las lamas juntas dibujan mejor el relieve, las letras y las baldas. Para un relieve más fino, junta más las lamas; para un panel más ligero y calado, sepáralas.</li>
       <li>Con 0 rastreles, las lamas van sobre un tablero trasero (sale en la lista de compra).</li>
@@ -301,8 +301,33 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
   </div>
 </div>
 <figure><img src="img/plano_pared.jpg" alt="Plano de la pared" style="max-width:640px"><figcaption>Hoja 2 del plano: alzado con las lamas numeradas y la altura de cada rastrel.</figcaption></figure>
+<h3>Otro montaje: listones ranurados (espigas en las lamas)</h3>
+<p>En <b>Pared: montaje → Montaje</b> elige <b>Listones ranurados</b> en lugar de rastreles. Contra la pared van unos <b>listones planos del mismo tablero</b> que las lamas, cortados con la CNC, con una <b>ranura rectangular por cada lama</b> (con hueso de perro en las esquinas). Cada lama lleva detrás una <b>espiga</b> (un saliente) por listón, que entra en su ranura. No hace falta comprar rastreles: todo sale del tablero y la lama se coloca sola en su sitio.</p>
+<div class="dos">
+  <figure><img src="img/ranurado_3d.jpg" alt="Listones ranurados"><figcaption>Vista desde detrás, con explosión: el listón ancho de abajo hace de base y el estrecho de arriba sujeta; las espigas de las lamas entran en las ranuras.</figcaption></figure>
+  <figure><img src="img/ranurado_lama.png" alt="Espiga de la lama"><figcaption>La lama pierde por detrás el grosor del listón y conserva las espigas (abajo y arriba).</figcaption></figure>
+</div>
+<div class="dos">
+  <img src="img/ranurado_panel.png" alt="Apartado Pared: montaje">
+  <div>
+    <ul>
+      <li><b>Ancho del listón de abajo</b> (150 mm): es la base del panel. <b>Ancho del listón de arriba</b> (60 mm): más estrecho, solo sujeta.</li>
+      <li><b>Listones intermedios</b> y su ancho: para lamas largas o partidas (cada trozo de lama necesita al menos una espiga).</li>
+      <li><b>Alto de la espiga</b> (40 mm): el largo de la espiga es el grosor del listón. La ranura es la espiga más la <b>holgura</b> (0,3 mm) en las dos direcciones: ancho = grosor de la lama + holgura.</li>
+      <li><b>Margen abajo</b> y <b>arriba</b>: distancia del listón al borde de las lamas (0: a ras, la lama apoya en la base).</li>
+      <li><b>Vuelo a los lados</b>: lo que sobresale el listón de la primera y la última lama.</li>
+      <li><b>Listón más largo</b> (2400 mm): si el panel es más ancho, cada listón se parte entre dos lamas en tramos <b>a, b…</b> (L1a, L1b…). También se cortan entre módulos y donde hay un hueco.</li>
+      <li>El fondo del panel no cambia: el listón ocupa los primeros milímetros (su grosor) y la lama empieza delante. Si la lama es muy poco profunda, el programa avisa: sube el <b>fondo mínimo</b>.</li>
+      <li>Con <b>lamas horizontales</b>, los listones van de pie: el «de abajo» es el de la izquierda.</li>
+      <li>Ejemplo: <b>Panel ondulado con listones ranurados</b> (🪑 Ejemplos).</li>
+    </ul>
+  </div>
+</div>
+<p>Los listones salen en <b>Fabricar</b> con las lamas (en el DXF, con sus ranuras y el hueso de perro), en la lista de piezas (L1, L2…) y en el plano: la hoja 2 da la altura de cada listón y la <b>hoja 3b</b> dibuja cada listón con sus ranuras numeradas (el número es la lama que encaja), la distancia de la primera al extremo y la separación entre ranuras. La lista de compra cuenta los <b>tacos y tornillos</b> (uno cada 40 cm de listón).</p>
+<div class="caja taller"><b>Montaje:</b> corta primero una espiga y un trozo de listón con una ranura en un retal y prueba la holgura: la espiga tiene que entrar a mano, con un poco de roce. Atornilla los listones a la pared con nivel (el de abajo primero), mete cada lama con sus espigas en las ranuras de su columna y empuja hasta que apoye en los listones. Una gota de cola en cada espiga si no se va a desmontar.</div>
+<figure><img src="img/ranurado_liston.png" alt="Listón ranurado" style="max-width:640px"><figcaption>Un listón (L1, el de abajo) en la vista de la pieza: una ranura por lama.</figcaption></figure>
 <h3>Partir las lamas (paredes altas o para aprovechar el tablero)</h3>
-<p>Si las lamas son más largas que el tablero, o te conviene cortarlas en trozos para aprovecharlo mejor, en <b>Pared: rastreles → Partir</b> elige:</p>
+<p>Si las lamas son más largas que el tablero, o te conviene cortarlas en trozos para aprovecharlo mejor, en <b>Pared: montaje → Partir</b> elige:</p>
 <ul>
   <li><b>Para que quepan en el tablero</b>: el programa pone las juntas justas para que ningún trozo pase del lado largo del tablero de Fabricar (o del <b>trozo más largo</b> que escribas).</li>
   <li><b>En las alturas que diga</b>: escribe dónde va cada junta, en mm desde abajo (o desde la izquierda en lamas horizontales), separadas por «;»: por ejemplo <code>1200; 2400</code>.</li>
@@ -747,7 +772,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
   <div>
     <ul>
       <li><b>Ø de la fresa</b>: la de corte. En la maqueta tiene su propio valor (0 en láser).</li>
-      <li><b>Hueso de perro en ranuras y muescas</b>: en cada esquina interior de las ranuras de la retícula, las muescas de los discos y las de los rastreles, un arco del radio de la fresa que pasa por la esquina. Así la fresa llega al rincón y la otra pieza entra hasta el fondo. Solo se hace en ranuras y muescas, no en el dibujo del mueble. Si la ranura es estrecha para la fresa (menos de 1,4 veces su diámetro), los dos círculos del fondo se juntan en uno solo, redondeado, que es lo que corta la fresa de verdad.</li>
+      <li><b>Hueso de perro en ranuras y muescas</b>: en cada esquina interior de las ranuras de la retícula, las muescas de los discos y las de los rastreles, las ranuras de los listones ranurados y la raíz de las espigas de sus lamas, un arco del radio de la fresa que pasa por la esquina. Así la fresa llega al rincón y la otra pieza entra hasta el fondo. Solo se hace en ranuras y muescas, no en el dibujo del mueble. Si la ranura es estrecha para la fresa (menos de 1,4 veces su diámetro), los dos círculos del fondo se juntan en uno solo, redondeado, que es lo que corta la fresa de verdad.</li>
       <li><b>Contornos con arcos</b>: el contorno sale en <b>rectas y arcos</b> (en el DXF, polilínea con <i>bulge</i>; en el SVG, arcos) en lugar de cientos de tramos rectos. El programa de CNC queda mucho más corto, con G02/G03, y la fresa avanza más suave.</li>
       <li><b>Tolerancia de los arcos</b>: lo que se puede separar el arco de la curva dibujada (0,05 mm por defecto).</li>
     </ul>

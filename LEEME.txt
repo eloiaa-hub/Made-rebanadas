@@ -1,4 +1,4 @@
-MADE-REBANADAS — Por Eloi A.A.   (versión 1.6)
+MADE-REBANADAS — Por Eloi A.A.   (versión 1.7)
 
 Muebles orgánicos hechos con rebanadas: costillas de tablero separadas, unidas con varillas.
 
@@ -11,6 +11,7 @@ Tipos de mueble: costillas con varillas, retícula, radial, panel de pared y pie
 Plano de montaje en PDF con vistas acotadas; tiempo de mecanizado y presupuesto (botón 🛠 Fabricar)
 Ficha de práctica para alumnos con rúbrica (botón 🎓 Ficha); muebles de kit con herrajes; flexión de baldas
 Figuras apiladas (planos seriados): capas de un modelo 3D con llaves de alineación, láser o porex
+Paneles de pared sobre rastreles o con listones ranurados (las lamas llevan espigas)
 
 Copia siempre la carpeta completa:
   assets/js        programa (app.js) y Three.js empaquetado sin módulos

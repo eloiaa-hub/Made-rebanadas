@@ -145,6 +145,7 @@ function poligonoDisco(rD, mid, angulosGrados, w) {
 function paredExtras(res) {
   const Pa = P.pared, cs = res.costillas.filter(c => c.ok);
   res.rastreles = []; res.rastrelesMal = [];
+  if (montajeRanurado()) { paredRanurado(res); return; }
   const n = Math.max(0, Math.round(Pa.rastreles));
   if (!n || !cs.length) return;
   let vA = -Infinity, vB = Infinity;
@@ -200,11 +201,12 @@ function avisosPared(res) {
   if (res.hueco < -0.01) add('error', `La separación (${fmt(res.sep, 1)} mm) es menor que el grosor (${fmt(e, 1)} mm): las lamas se pisan.`);
   const vacias = res.costillas.filter(c => !c.ok).map(c => c.i);
   if (vacias.length) add('error', `Sin forma: ${cst(vacias)}.`, vacias[0]);
-  if (!Math.round(Pa.rastreles)) add('info', 'Sin rastreles: las lamas se fijan a un tablero trasero (va en la lista de compra) o directamente a la pared con escuadras.');
+  if (montajeRanurado()) avisosRanurado(res, add);
+  else if (!Math.round(Pa.rastreles)) add('info', 'Sin rastreles: las lamas se fijan a un tablero trasero (va en la lista de compra) o directamente a la pared con escuadras.');
   else if (!res.rastreles.length) add('error', 'No caben los rastreles: las lamas son demasiado bajas para su altura y margen.');
-  const mal = [...new Set(res.rastrelesMal)];
+  const mal = montajeRanurado() ? [] : [...new Set(res.rastrelesMal)];
   if (mal.length) add('atencion', `Lamas poco profundas a la altura de un rastrel (la muesca de ${fmt(Pa.grueso)} mm las deja muy finas): ${cst(mal)}.`, mal[0]);
   if (res.ranurasMal.length) add('error', `No se pudo hacer la muesca del rastrel en ${cstLa(res.ranurasMal.map(p => p.i))}.`, res.ranurasMal[0].i);
   avisosMaqueta(res, add);
-  if (!A.some(a => a.tipo === 'error' || a.tipo === 'atencion')) add('ok', `Todo correcto: ${res.n} lamas` + (res.rastreles.length ? ` sobre ${res.rastreles.length} rastreles de ${fmt(Pa.alto)} × ${fmt(Pa.grueso)} mm.` : '.'));
+  if (!A.some(a => a.tipo === 'error' || a.tipo === 'atencion')) add('ok', `Todo correcto: ${res.n} lamas` + (montajeRanurado() ? ` con espigas en ${res.listonesV.length} listones ranurados (${res.listones.length} piezas) de ${fmt(e, 1)} mm.` : res.rastreles.length ? ` sobre ${res.rastreles.length} rastreles de ${fmt(Pa.alto)} × ${fmt(Pa.grueso)} mm.` : '.'));
 }

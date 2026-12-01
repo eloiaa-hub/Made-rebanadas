@@ -38,7 +38,7 @@ const grosorDe = c => enMaqueta() ? grosorFab() : (c.grosorPieza || grosor());  
 const vetaOn = () => P.cnc.veta === 'si';
 function vetaDe(c) { const v = (P.cnc.vetaPiezas || {})[c.nombre]; return v === 'y' || v === 'libre' ? v : 'x'; }
 function ponVeta(c, v) { const m = P.cnc.vetaPiezas = P.cnc.vetaPiezas || {}; if (v === 'x') delete m[c.nombre]; else m[c.nombre] = v; }
-const holguraRanuraFab = () => enMaqueta() ? P.maqueta.holgura : P.tipo === 'radial' ? P.radial.holgura : P.tipo === 'plano' ? planoP().holgura : P.reticula.holgura;
+const holguraRanuraFab = () => enMaqueta() ? P.maqueta.holgura : P.tipo === 'radial' ? P.radial.holgura : P.tipo === 'plano' ? planoP().holgura : montajeRanurado() ? ranuradoP().holgura : P.reticula.holgura;
 function geoFab(c) {
   const k = escalaFab();
   // las ranuras se rehacen con el grosor de fabricación (el de la maqueta, si lo es)
@@ -46,6 +46,7 @@ function geoFab(c) {
   let base = c.poly, esq = [];
   if (c.generar) { base = c.generar(wF); esq = base.esq || []; }
   else if (c.ranuras && c.ranuras.length) { const rr = ranurar(c.base, c.ranuras, wF); base = rr.poly; esq = rr.esq; }
+  else if (c.poly && c.poly.esq && c.poly.esq.length && !c.conHuecos) esq = c.poly.esq;   // espigas de las lamas (listones ranurados)
   // hueso de perro en las esquinas interiores de ranuras y muescas (radio de la fresa)
   let huesosMal = 0, nHuesos = 0;
   if (conHueso() && esq.length) { const h = huesoDePerro(base, esq, fresaFab() / 2 / k); base = h.poly; huesosMal = h.fallan; nHuesos = esq.length - h.fallan; }
@@ -278,7 +279,7 @@ function previsualizarFab() {
     else info.push(`<span style="color:#b26b00">${nE} esquinas interiores en ranuras y muescas sin hueso de perro: con fresa quedarán redondeadas y no encajarán del todo.</span>`);
     if (fr && (P.tipo === 'reticula' || esPlano()) && fr > anchoR - 0.2) info.push(`<span style="color:var(--peligro)">La fresa de Ø ${fmt(fr, 1)} mm no cabe en las ranuras de ${fmt(anchoR, 2)} mm.</span>`);
   }
-  if (P.cnc.arcos && ps.length) { const p0 = ps[0], cc = contornoCNC(p0.g.poly); info.push(`Contornos con arcos: la ${esc(p0.c.nombre.toLowerCase())} pasa de ${p0.g.poly.length} puntos a ${cc.pts.length} tramos (${cc.b.filter(v => v).length} arcos).`); }
+  if (P.cnc.arcos && ps.length) { const p0 = ps.find(q => !q.c.z) || ps[0], cc = contornoCNC(p0.g.poly); info.push(`Contornos con arcos: ${/^(list|larg|disc|tabl|m[oó]d|troz)/i.test(p0.c.nombre) ? 'el' : 'la'} ${esc(p0.c.nombre.toLowerCase())} pasa de ${p0.g.poly.length} puntos a ${cc.pts.length} tramos (${cc.b.filter(v => v).length} arcos).`); }
   info.push(esApilado() ? `${R.capas} capas de ${fmt(grosorFab(), 1)} mm · huecos de las llaves con ${fmt(apiladoP().holgura, 2)} mm de holgura${apiladoP().hilo ? ' · con entrada del hilo' : ''}${apiladoP().grabar ? ' · el contorno de la capa de encima, en GRABADO' : ''}.` : P.tipo === 'reticula' || esPlano() ? `Ranuras${esPlano() ? ' y cajas' : ''} de ${fmt(grosorFab() + holguraRanuraFab(), 2)} mm · grosor del tablero ${fmt(grosorFab(), 1)} mm.` : `Agujeros: Ø ${fmt(2 * radioFab(), 2)} mm · grosor del tablero ${fmt(grosorFab(), 1)} mm.`);
   $('#fInfo').innerHTML = info.join('<br>');
 }
@@ -433,6 +434,12 @@ function listaCompra() {
   }
   if (P.tipo === 'pared') {
     const Pa = P.pared;
+    if (montajeRanurado()) {
+      const nL = (R.listones || []).length, largo = (R.listones || []).reduce((s, l) => s + (l.b0 - l.a0), 0) * k;
+      L.push([`Listones ranurados (salen del mismo tablero, ${fmt(grosorFab(), 1)} mm)`, nL ? `${nL} piezas, ${fmt(largo / 1000, 2)} m en total` : 'no caben']);
+      if (!maq) { L.push(['Tacos y tornillos para la pared', `${(R.listones || []).reduce((s, l) => s + Math.max(2, Math.ceil((l.b0 - l.a0) / 400)), 0)} (uno cada 40 cm de listón)`]); L.push(['Cola (opcional)', 'una gota en cada espiga si las lamas no van a desmontarse']); }
+      return L;
+    }
     if (R.rastreles.length) L.push([`Rastrel (listón) de ${fmt(Pa.alto * k, 1)} × ${fmt(Pa.grueso * k, 1)} mm`, textoRastreles(k, cm)]);
     else L.push(['Tablero trasero (o escuadras)', `${fmt(cm.rastrel || P.largo * k)} × ${fmt((G.alto || 0) * k)} mm`]);
     if (!maq) { L.push(['Tacos y tornillos para la pared', `${R.rastreles.length * Math.max(2, Math.ceil(cm.rastrel / 500))} (uno cada 50 cm de rastrel)`]); L.push(['Tornillos o cola para las lamas', `${R.n * Math.max(1, R.rastreles.length)} (uno en cada cruce con un rastrel)`]); }
@@ -452,8 +459,8 @@ function filasDespiece() {
   const mat = enMaqueta() ? `Maqueta ${fmt(P.maqueta.grosor, 1)} mm` : MATERIALES[P.costillas.material].nombre;
   return piezasFab().map(c => {
     const g = geoFab(c), rad = P.tipo === 'radial' && !c.disco;
-    return { n: c.etq, nombre: c.nombre, x: (c.disco ? c.v : c.z ? c.u : c.x) * (rad ? 1 : escalaFab()), eje: c.plano ? PLANOS[c.plano].normal : c.disco ? 'altura' : c.z ? 'z' : rad ? 'ángulo' : 'x',
-      ranuras: c.ranuras.length + (c.disco ? R.n : 0), w: g.caja.w, h: g.caja.h, e: grosorDe(c), area: g.area, ag: g.agujeros.length, dA: g.agujeros.length ? fmt(2 * g.agujeros[0][2], 2) : '', mat };
+    return { n: c.etq, nombre: c.nombre, x: (c.disco || c.liston ? c.v : c.z ? c.u : c.x) * (rad ? 1 : escalaFab()), eje: c.plano ? PLANOS[c.plano].normal : c.disco || c.liston ? 'altura' : c.z ? 'z' : rad ? 'ángulo' : 'x',
+      ranuras: c.ranuras.length + (c.disco ? R.n : 0) + (c.liston ? c.ranurasX.length : 0), w: g.caja.w, h: g.caja.h, e: grosorDe(c), area: g.area, ag: g.agujeros.length, dA: g.agujeros.length ? fmt(2 * g.agujeros[0][2], 2) : '', mat };
   });
 }
 function abrirDespiece() {

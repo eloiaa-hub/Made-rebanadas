@@ -89,4 +89,6 @@ window.MADE_EJEMPLOS = [
     params: { alto: 900 }, costillas: { grosor: 40, material: 'xps' } },
   { nombre: 'Busto en porex', plantilla: 'apilado_porex', figuraEjemplo: 'cara', desc: 'El busto de mujer en capas de porex de 20 mm: más capas para que se noten menos los escalones al lijar.',
     params: { alto: 700 }, costillas: { grosor: 20, material: 'porex' }, apilado: { lado: 25, margen: 6 } },
+  { nombre: 'Panel ondulado con listones ranurados', plantilla: 'pared_ondas', tipo: 'pared', desc: 'Lamas de abedul de 15 mm con espigas detrás que encajan en dos listones ranurados del mismo tablero (abajo, uno ancho que hace de base). Sin rastreles.',
+    params: { fondo: 40 }, costillas: { grosor: 15, separacion: 30, material: 'abedul' }, pared: { montaje: 'ranurado', ranurado: { anchoInf: 150, anchoSup: 70, espiga: 45 } } },
 ];

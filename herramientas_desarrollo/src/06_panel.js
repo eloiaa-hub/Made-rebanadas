@@ -306,6 +306,17 @@ function iniciarPanel() {
   enlazar('#mdMedidas', () => { Md().medidas = $('#mdMedidas').value; cambio(); ponerPartir(); });
   enlazar('#mdHueco', () => { Md().hueco = clamp(+$('#mdHueco').value || 0, 0, 2000); cambio(); ponerPartir(); encuadrarSiHaceFalta(); });
   enlazar('#paHolgura', () => { P.pared.holgura = clamp(+$('#paHolgura').value || 0, 0, 3); cambio(); });
+  // montaje de la pared: rastreles o listones ranurados
+  enlazar('#paMontaje', () => {
+    P.pared.montaje = $('#paMontaje').value; const Rn = ranuradoP();
+    if (relieveActivo() && Rl().fondo < grosor() + (P.pared.montaje === 'ranurado' ? 15 : P.pared.grueso - grosor() + 15)) Rl().fondo = P.pared.montaje === 'ranurado' ? grosor() + 15 : P.pared.grueso + 15;
+    ponerMontaje(); cambio(P.pared.montaje === 'ranurado' ? 'Listones ranurados' : 'Rastreles');
+  });
+  const rn = (id, k, f) => enlazar(id, () => { ranuradoP()[k] = f(+$(id).value); $('#filaRnAInt').classList.toggle('oculto', !ranuradoP().intermedios); cambio(); });
+  rn('#rnInf', 'anchoInf', v => Math.max(20, v || 150)); rn('#rnSup', 'anchoSup', v => Math.max(20, v || 60));
+  rn('#rnInt', 'intermedios', v => clamp(Math.round(v || 0), 0, 8)); rn('#rnAInt', 'anchoInt', v => Math.max(20, v || 60));
+  rn('#rnEsp', 'espiga', v => Math.max(8, v || 40)); rn('#rnMInf', 'margenInf', v => Math.max(0, v || 0)); rn('#rnMSup', 'margenSup', v => Math.max(0, v || 0));
+  rn('#rnVuelo', 'vuelo', v => Math.max(0, v || 0)); rn('#rnHol', 'holgura', v => clamp(v || 0, 0, 3)); rn('#rnMax', 'largoMax', v => Math.max(300, v || 2400));
   enlazar('#paVer', () => { P.pared.verPared = $('#paVer').checked; construir3D(); });
   enlazar('#cClaves3d', () => { P.vista.claves = $('#cClaves3d').checked; construirClaves3D(); });
   enlazar('#rNum', () => { P.reticula.num = clamp(Math.round(+$('#rNum').value || 1), 1, 20); cambio(P.reticula.num + ' largueros'); });
@@ -438,6 +449,7 @@ function ponerControles() {
   const Ra = P.radial; $('#raNum').value = P.costillas.numero; $('#raTubo').value = Ra.tubo; $('#raHolTubo').value = Ra.holguraTubo; $('#raDiscos').value = Ra.discos; $('#raRDisco').value = Ra.rDisco; $('#raHolgura').value = Ra.holgura;
   ponerPartir();
   $('#plHolgura').value = planoP().holgura; $('#plCunas').checked = !!planoP().cunas; $('#plAsiento').checked = planoP().asiento !== false; $('#plFlexion').checked = planoP().flexion !== false; $('#plHerraje').value = planoP().herraje || 'no'; $('#plTubillon').checked = planoP().tubillones !== false; $('#plBarrilCiego').checked = planoP().barrilCiego !== false; $('#plTubillon').disabled = $('#plHerraje').value === 'no'; $('#plBarrilCiego').disabled = $('#plHerraje').value !== 'barril'; $('#plPersona').value = planoP().persona; $('#plCarga').value = planoP().cargaBalda; $('#plSolTipo').value = solapeP().tipo; $('#plSolDiam').value = solapeP().diam; $('#plSolN').value = solapeP().n; $('#pzRejilla').value = $('#kRejilla').value;
+  ponerMontaje();
   const Pa = P.pared; $('#paNum').value = Pa.rastreles; $('#paAlto').value = Pa.alto; $('#paGrueso').value = Pa.grueso; $('#paMargen').value = Pa.margen; $('#paHolgura').value = Pa.holgura; $('#paVer').checked = Pa.verPared;
   $('#cClaves3d').checked = P.vista.claves !== false;
   const Fg = P.figura; $('#fgAlto').value = Fg.alto; $('#fgEje').value = Fg.eje; $('#fgGiro').value = String(Fg.giro || 0); $('#fgMin').value = Fg.minArea; $('#fgUnir').checked = Fg.unir !== false;
@@ -506,7 +518,7 @@ function refrescarListas() {
   const ul = $('#listaCost'); ul.innerHTML = '';
   [...R.costillas, ...R.otras].forEach(c => {
     const li = document.createElement('li'); li.className = c.i === UI.costilla ? 'sel' : '';
-    li.innerHTML = `<span class="icono">${malas.has(c.i) ? '<span class="mal">!</span>' : c.plano ? { lado: '◧', frente: '▭', horizontal: '▱' }[c.plano] : c.disco ? '◎' : c.z ? '▬' : '▮'}</span><span class="nom">${c.nombre}</span><span class="med">${c.ok ? fmt(c.caja.w) + ' × ' + fmt(c.caja.h) : 'vacía'}</span>`;
+    li.innerHTML = `<span class="icono">${malas.has(c.i) ? '<span class="mal">!</span>' : c.plano ? { lado: '◧', frente: '▭', horizontal: '▱' }[c.plano] : c.disco ? '◎' : c.liston ? '▭' : c.z ? '▬' : '▮'}</span><span class="nom">${c.nombre}</span><span class="med">${c.ok ? fmt(c.caja.w) + ' × ' + fmt(c.caja.h) : 'vacía'}</span>`;
     li.onclick = () => selCostilla(c.i);
     ul.appendChild(li);
   });
@@ -671,4 +683,14 @@ function dialogoPiezaDXF() {
         P.editado = true; cerrarModal(); cambio('Contorno desde ' + nombre); UI.piezaVista = -1; selCostilla(k);
       }, true]]);
   });
+}
+
+// pared: campos del montaje elegido (rastreles o listones ranurados)
+function ponerMontaje() {
+  const ran = P.pared.montaje === 'ranurado', Rn = ranuradoP();
+  $('#paMontaje').value = ran ? 'ranurado' : 'rastreles';
+  $('#paRanCampos').classList.toggle('oculto', !ran); $('#paRastCampos').classList.toggle('oculto', ran);
+  $('#rnInf').value = Rn.anchoInf; $('#rnSup').value = Rn.anchoSup; $('#rnInt').value = Rn.intermedios; $('#rnAInt').value = Rn.anchoInt; $('#rnEsp').value = Rn.espiga;
+  $('#rnMInf').value = Rn.margenInf; $('#rnMSup').value = Rn.margenSup; $('#rnVuelo').value = Rn.vuelo; $('#rnHol').value = Rn.holgura; $('#rnMax').value = Rn.largoMax;
+  $('#filaRnAInt').classList.toggle('oculto', !Rn.intermedios);
 }

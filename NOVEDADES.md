@@ -1,5 +1,11 @@
 # Novedades de Made-rebanadas
 
+## v1.7
+
+- Paneles de pared: **otro montaje, con listones ranurados** (Pared: montaje → Montaje). En lugar de rastreles, contra la pared van listones planos del mismo tablero que las lamas, cortados con la CNC, con una **ranura rectangular por lama** (con hueso de perro). Cada lama lleva detrás una **espiga** por listón que entra en su ranura. Un listón ancho abajo que hace de base, uno estrecho arriba y, si se quiere, listones intermedios; alto de la espiga, márgenes, vuelo, holgura y largo máximo (los más largos se parten entre dos lamas en tramos a, b…, y también entre módulos y en los huecos).
+- Los listones salen en Fabricar y en el DXF con sus ranuras, en la lista de piezas, en el 3D (y se separan con la explosión), en la lista de compra (tacos y tornillos) y en el plano: alturas en la hoja 2 y hoja **3b** con cada listón dibujado y sus ranuras numeradas con la lama que encaja.
+- Hueso de perro también en las esquinas donde nace la espiga de la lama.
+
 ## v1.6
 
 - **Figuras apiladas (planos seriados)**, un tipo de mueble nuevo: la figura se corta de un modelo 3D (STL, OBJ, GLB o PLY) en capas horizontales del grosor del tablero o de la plancha, que se pegan unas sobre otras desde el suelo, sin separación. Capas por el centro, por fuera (para lijar) o por dentro; los cortes con varios trozos salen en piezas 12a, 12b…; avisos de las piezas que quedan en el aire.

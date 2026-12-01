@@ -24,6 +24,12 @@ function dibujarHuecos(ctx, V) {
       const rc = hor ? [r.v - Pa.alto / 2, a, Pa.alto, b - a] : [a, r.v - Pa.alto / 2, b - a, Pa.alto];
       const [x0, y0] = V.aPantalla(rc[0], rc[1] + rc[3]); ctx.fillRect(x0, y0, rc[2] * V.sc, rc[3] * V.sc);
     }));
+    // listones ranurados (detrás), cada tramo
+    ctx.fillStyle = 'rgba(160,120,70,.35)';
+    (R.listones || []).forEach(l => {
+      const rc = hor ? [l.v - l.a / 2, l.a0, l.a, l.b0 - l.a0] : [l.a0, l.v - l.a / 2, l.b0 - l.a0, l.a];
+      const [x0, y0] = V.aPantalla(rc[0], rc[1] + rc[3]); ctx.fillRect(x0, y0, rc[2] * V.sc, rc[3] * V.sc);
+    });
     // lamas vistas de frente (cada trozo)
     ctx.fillStyle = colorCostilla(.55); ctx.strokeStyle = colorCostilla(.9); ctx.lineWidth = 1;
     [...R.costillas.filter(c => c.ok), ...(R.trozos || []).filter(t => t.ok)].forEach(q => {

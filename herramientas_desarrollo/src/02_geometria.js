@@ -177,14 +177,15 @@ function calcular() {
     const amax = Math.max(0, ...res.costillas.map(c => Math.abs(c.area)));
     res.costillas.forEach(c => { if (c.ok && Math.abs(c.area) < amax * P.figura.minArea / 100) { c.ok = false; c.poly = []; c.base = []; c.pequeña = true; } });
   }
-  res.largueros = []; res.cruces = []; res.discos = []; res.rastreles = []; res.ranurasMal = [];
+  res.largueros = []; res.cruces = []; res.discos = []; res.rastreles = []; res.ranurasMal = []; res.listones = []; res.listonesV = []; res.listonesMal = []; res.lamasFinas = [];
   // centro del fondo de las costillas (en radial y pared, el eje o la pared: 0)
   const okc = res.costillas.filter(c => c.ok);
   res.uc = P.tipo === 'radial' || P.tipo === 'pared' || !okc.length ? 0 : (Math.min(...okc.map(c => c.caja.x0)) + Math.max(...okc.map(c => c.caja.x1))) / 2;
   ucActual = res.uc;
   const fin = () => {
     res.trozos = res.trozos || []; res.modulos = res.modulos || [];
-    res.otras = [...res.largueros, ...res.discos, ...res.trozos, ...res.modulos]; res.otras.forEach((o, k) => o.i = res.n + k);
+    res.listones = res.listones || [];
+    res.otras = [...res.largueros, ...res.discos, ...res.listones, ...res.trozos, ...res.modulos]; res.otras.forEach((o, k) => o.i = res.n + k);
     const nh = {}; res.modulos.forEach(m => { nh[m.hueco] = (nh[m.hueco] || 0) + 1; m.etq = 'H' + (m.hueco + 1) + '-' + nh[m.hueco]; });
     return res;
   };
@@ -193,7 +194,9 @@ function calcular() {
   if (P.tipo === 'pared') {
     separarModulos(res); paredExtras(res); aplicarRanuras(res, e); aplicarHuecos(res);
     if (res.rastreles.length && R0ok(res)) { const cs = res.costillas, xA = cs[0].x - e / 2 - 30, xB = cs[cs.length - 1].x + e / 2 + 30; res.rastreles.forEach(r => { r.tramos = usaHuecos() ? tramosRastrel(r.v, P.pared.alto, xA, xB) : [[xA, xB]]; }); }
-    if (res.rastreles.length && R0ok(res)) cortarRastrelesModulos(res); avisosModulos(res);
+    if (res.rastreles.length && R0ok(res)) cortarRastrelesModulos(res);
+    if (montajeRanurado() && R0ok(res)) construirListones(res);
+    avisosModulos(res);
     avisosHuecos(res); avisosPared(res); return fin();
   }
   aplicarHuecos(res);

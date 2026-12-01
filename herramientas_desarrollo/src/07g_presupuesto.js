@@ -33,6 +33,7 @@ function calcularPresupuesto() {
   }
   if (P.tipo === 'radial' && cm.tubo) filas.push(['Tubo central (m)', Math.round(cm.tubo / 10) / 100, B.varilla]);
   if (P.tipo === 'pared' && R.rastreles.length) filas.push(['Rastrel (m)', Math.round(trozosRastreles(k).reduce((a, b) => a + b, 0) / 10) / 100, B.rastrel]);
+  if (montajeRanurado() && !maq && (R.listones || []).length) filas.push(['Tacos y tornillos para los listones', (R.listones || []).reduce((s, l) => s + Math.max(2, Math.ceil((l.b0 - l.a0) / 400)), 0), B.taco + B.tornillo]);
   if (esPlano()) {
     const nF = R.uniones.reduce((s, u) => s + (u.puntos || []).length, 0);
     if (nF) filas.push([solapeP().tipo === 'tornillos' ? 'Tornillos' : 'Tacos de madera', nF, solapeP().tipo === 'tornillos' ? B.tornillo : B.taco]);

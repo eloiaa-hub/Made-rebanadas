@@ -157,7 +157,7 @@ function dibujarPerfil(ctx, V) {
   if (P.tipo === 'pared') {
     const [xp] = V.aPantalla(0, 0);
     ctx.fillStyle = 'rgba(150,156,164,.28)'; ctx.fillRect(0, 0, xp, V.h); ctx.fillStyle = '#5f6b78'; ctx.font = '11px system-ui'; ctx.fillText('pared', Math.max(4, xp - 40), 46);
-    R.rastreles.forEach(rr => { const [a, y] = V.aPantalla(0, rr.v + P.pared.alto / 2), [b] = V.aPantalla(P.pared.grueso, 0); ctx.fillStyle = 'rgba(205,179,138,.6)'; ctx.fillRect(a, y, b - a, P.pared.alto * V.sc); });
+    R.rastreles.forEach(rr => { const [a, y] = V.aPantalla(0, rr.v + P.pared.alto / 2), [b] = V.aPantalla(P.pared.grueso, 0); ctx.fillStyle = 'rgba(205,179,138,.6)'; ctx.fillRect(a, y, b - a, P.pared.alto * V.sc); });    dibujarListonesPerfil(ctx, V);
   }
   // retícula: posición de los largueros
   if (P.tipo === 'reticula') {
@@ -418,6 +418,7 @@ function dibujarPerfilRelieve(ctx, V) {
   const cs = piezaSel();
   if (cs && cs.ok && !cs.z) { ctx.fillStyle = conAlfa(cssVar('--acento'), .13); ctx.strokeStyle = cssVar('--acento'); ctx.lineWidth = 2; V.camino(ctx, cs.poly); ctx.fill(); ctx.stroke(); }
   R.rastreles.forEach(rr => { const [a, y] = V.aPantalla(0, rr.v + P.pared.alto / 2), [b] = V.aPantalla(P.pared.grueso, 0); ctx.fillStyle = 'rgba(205,179,138,.6)'; ctx.fillRect(a, y, b - a, P.pared.alto * V.sc); });
+  dibujarListonesPerfil(ctx, V);
   ctx.fillStyle = cssVar('--acento'); ctx.font = '600 12.5px system-ui'; ctx.textAlign = 'center';
   ctx.fillText(`Forma desde ${{ texto: 'el texto', modelo: 'el modelo 3D', imagen: 'la imagen' }[P.relieve.fuente]}: se cambia en el panel izquierdo (lama ${cs ? cs.etq : ''})`, V.w / 2, 66);
   ctx.textAlign = 'left';
@@ -490,11 +491,24 @@ const piezaSel = () => R ? (UI.costilla < R.n ? R.costillas[UI.costilla] : R.otr
 function encuadrarCostilla() { const c = piezaSel(); if (c && c.ok) VC.encuadrar(c.caja, 40); else VC.pintar(); }
 function refrescarCostilla() {
   const c = piezaSel(); if (!c) return;
-  $('#tipoPieza').textContent = esPlano() ? 'Pieza' : esApilado() ? 'Capa' : c.disco ? 'Disco' : c.z ? 'Larguero' : P.tipo === 'pared' ? 'Lama' : 'Costilla';
+  $('#tipoPieza').textContent = esPlano() ? 'Pieza' : esApilado() ? 'Capa' : c.disco ? 'Disco' : c.liston ? 'Listón' : c.z ? 'Larguero' : P.tipo === 'pared' ? 'Lama' : 'Costilla';
   $('#numCost').textContent = c.etq;
   $('#infoCost').textContent = esApilado() ? `de ${R.capas} · de ${fmt(c.capa * grosor())} a ${fmt((c.capa + 1) * grosor())} mm de altura · ${fmt(c.caja.w)} × ${fmt(c.caja.h)} mm` + ((c.int || []).length ? ` · ${c.int.length} hueco${c.int.length > 1 ? 's' : ''}` : '') : esPlano() ? `${c.nombre} · ${PLANOS[c.plano].nombre.toLowerCase()} en ${PLANOS[c.plano].normal} = ${fmt(c.x)} mm · ${fmt(c.caja.w)} × ${fmt(c.caja.h)} mm · ${textoUnionesPieza(c)}` : c.disco ? `a ${fmt(c.v)} mm de altura · Ø ${fmt(2 * c.rD)} mm · ${R.n} ranuras`
+    : c.liston ? `${c.pos} · a ${fmt(c.v)} mm del borde · ${fmt(c.caja.w)} × ${fmt(c.caja.h)} mm · ${c.ranurasX.length} ranuras de ${fmt(grosor() + ranuradoP().holgura, 1)} × ${fmt(c.hE + ranuradoP().holgura, 1)} mm`
     : c.z ? `z = ${fmt(c.u)} mm · ${fmt(c.caja.w)} × ${fmt(c.caja.h)} mm · ${c.ranuras.length} ranuras`
     : `de ${R.n} · ${P.tipo === 'radial' ? 'ángulo' : 'x'} = ${textoPos(c.x)} · ${fmt(c.caja.w)} × ${fmt(c.caja.h)} mm` + (c.ranuras.length ? ` · ${c.ranuras.length} ${P.tipo === 'reticula' ? 'ranuras' : 'muescas'}` : '');
   $$('#listaCost li').forEach((li, i) => li.classList.toggle('sel', i === UI.costilla));
   if (esPlano()) refrescarPiezaSel();
+}
+
+// pared con listones ranurados: el listón (de perfil) detrás de la lama, con la ranura por donde entra la espiga
+function dibujarListonesPerfil(ctx, V) {
+  if (!montajeRanurado() || !R.listonesV) return;
+  const e = grosor(), sel = piezaSel(), hol = ranuradoP().holgura;
+  R.listonesV.forEach(l => {
+    const [a, y] = V.aPantalla(0, l.v + l.a / 2), [b] = V.aPantalla(e, 0), elegido = sel && sel.liston && sel.v === l.v;
+    ctx.fillStyle = elegido ? conAlfa(cssVar('--acento'), .45) : 'rgba(205,179,138,.6)'; ctx.fillRect(a, y, b - a, l.a * V.sc);
+    const [, yr] = V.aPantalla(0, l.v + (l.hE + hol) / 2); ctx.fillStyle = 'rgba(90,70,40,.35)'; ctx.fillRect(a, yr, b - a, (l.hE + hol) * V.sc);
+    ctx.fillStyle = '#7a5c34'; ctx.font = '11px system-ui'; ctx.textAlign = 'right'; ctx.fillText('L' + (l.j + 1), a - 4, y + l.a * V.sc / 2 + 4); ctx.textAlign = 'left';
+  });
 }
