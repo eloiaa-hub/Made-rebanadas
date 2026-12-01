@@ -81,6 +81,11 @@
   .aviso.mal { color: var(--rojo); border-color: var(--rojo); }
   .aviso.ojo { color: var(--naranja); border-color: var(--naranja); }
   .aviso.bien { color: var(--verde); border-color: var(--verde); }
+  #btnCalcular { font-size: 14px; padding: 6px 16px; }
+  #btnCalcular.pendiente { background: var(--naranja); border-color: var(--naranja); color: #fff; animation: latido 1.4s ease-in-out infinite; }
+  @keyframes latido { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--naranja) 30%, transparent); } }
+  #vista.pendiente { opacity: .45; filter: grayscale(.6); transition: opacity .2s; }
+  #avisoPend { margin: 0 0 8px; }
   .velo { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; z-index: 20; padding: 16px; }
   .velo.visible { display: flex; }
   .ventana { background: var(--panel); color: var(--texto); border-radius: 14px; max-width: 640px; width: 100%; max-height: 86vh; overflow: auto; padding: 20px 22px; box-shadow: var(--sombra); }
@@ -129,7 +134,7 @@
 </head>
 <body>
 <div class="barra">
-  <h1><a class="casa" href="index.html" title="Portada de las herramientas">⌂</a> 🪵 Anidador de tableros — Por Eloi A.A. <span class="ver" title="Versión del programa">v9</span></h1>
+  <h1><a class="casa" href="index.html" title="Portada de las herramientas">⌂</a> 🪵 Anidador de tableros — Por Eloi A.A. <span class="ver" title="Versión del programa">v10</span></h1>
   <button id="btnAyuda" title="Cómo se usa el Anidador (F1)">❓ Ayuda</button>
   <button id="btnTema" title="Modo claro / oscuro">🌓</button>
   <button id="btnInfo" title="Créditos y licencias">ℹ</button>
@@ -140,8 +145,8 @@
     <div class="caja">
       <h2>Tablero</h2>
       <div class="fila" title="Medidas de tableros y planchas que se compran: al elegir una, se ponen el largo y el ancho (y el grosor típico)"><label>Medida típica</label>
-        <select id="tTipico"><option value="">— elegir —</option>
-          <optgroup label="Tableros"><option value="2440x1220">2440 × 1220 (estándar)</option><option value="2500x1250">2500 × 1250</option><option value="2850x2070">2850 × 2070 (aglomerado / MDF)</option><option value="1525x1525">1525 × 1525 (abedul báltico)</option><option value="1220x610">1220 × 610 (cuarto de tablero)</option></optgroup>
+        <select id="tTipico"><option value="">— a medida —</option>
+          <optgroup label="Tableros"><option value="2440x1220">2440 × 1220 (estándar)</option><option value="2500x1250">2500 × 1250</option><option value="2850x2070">2850 × 2070 (aglomerado / MDF)</option><option value="1525x1525">1525 × 1525 (abedul báltico)</option><option value="1220x1220">1220 × 1220 (medio tablero)</option><option value="1220x610">1220 × 610 (cuarto de tablero)</option></optgroup>
           <optgroup label="Láser"><option value="600x400x3">600 × 400 (DM de 3 mm)</option><option value="900x600x3">900 × 600 (DM de 3 mm)</option><option value="1000x600x3">1000 × 600</option></optgroup>
           <optgroup label="Porex (EPS) — hilo caliente"><option value="1000x500x30">1000 × 500 (plancha)</option><option value="1200x600x30">1200 × 600 (plancha)</option><option value="2000x1000x50">2000 × 1000 (bloque cortado)</option></optgroup>
           <optgroup label="Poliestireno extruido (XPS)"><option value="1250x600x30">1250 × 600</option><option value="2500x600x30">2500 × 600</option></optgroup>
@@ -211,7 +216,8 @@
 
   <div>
     <div class="caja">
-      <h2>Tableros</h2>
+      <h2>Tableros <span class="mas"><button class="boton calcular" id="btnCalcular" title="Calcula el anidamiento con los parámetros y las piezas de ahora. Cambia todo lo que quieras (tablero, fresa, medidas, cantidades…) y después pulsa aquí (o Intro en una casilla)">▶ Calcular</button></span></h2>
+      <div class="aviso ojo" id="avisoPend" hidden>Has cambiado parámetros o piezas: el dibujo es del cálculo anterior. Pulsa <b>▶ Calcular</b> (o Intro) para colocar las piezas de nuevo.</div>
       <div class="tableros" id="tableros"></div>
       <svg id="vista" viewBox="0 0 800 500"></svg>
       <div class="datos" id="datos"></div>
@@ -235,7 +241,7 @@
 </div>
 
 <div class="velo" id="veloInfo"><div class="ventana" role="dialog" aria-modal="true">
-  <h3>🪵 Anidador de tableros <span class="ver">v9</span></h3>
+  <h3>🪵 Anidador de tableros <span class="ver">v10</span></h3>
   <p>Parte de las <b>Herramientas CNC</b> (Suite CNC 2026.10) · © 2026 Eloi A.A.</p>
   <p>Programa: <b>European Union Public Licence v. 1.2 (EUPL-1.2)</b>, archivo <code>LICENSE</code>. No usa bibliotecas de terceros: funciona en el navegador, sin instalar nada y sin conexión.</p>
   <p>Las piezas y el tablero se guardan solo en este navegador. Nada se envía a ningún sitio.</p>
@@ -245,7 +251,9 @@
   <h3>🪵 Cómo se usa el Anidador</h3>
   <p>Coloca varias piezas en un tablero para cortarlas de una vez. El resultado es un <b>proyecto del Calcador</b> con todas las piezas en su sitio: ábrelo en el Calcador, revísalo y saca el programa con <b>⚙️ Mecanizar</b>.</p>
   <h4>1. El tablero</h4>
-  <p>Sus medidas, el grosor (la profundidad de corte será el grosor más el corte pasante), el margen libre en el borde y dónde quieres el cero pieza.</p>
+  <p>Sus medidas, el grosor (la profundidad de corte será el grosor más el corte pasante), el margen libre en el borde y dónde quieres el cero pieza. En <b>Medida típica</b> eliges uno de los que se venden (2440 × 1220, medio tablero de 1220 × 1220, cuarto de 1220 × 610…) y se queda escrito su nombre; si cambias las medidas a mano pone «a medida».</p>
+  <h4>▶ Calcular</h4>
+  <p>Al cambiar el tablero, la fresa, la máquina o las piezas (medidas, cantidades, giro, veta) <b>no se recalcula enseguida</b>: el dibujo se queda gris y el botón <b>▶ Calcular</b> se pone naranja. Cambia todo lo que quieras y pulsa <b>▶ Calcular</b> (o <b>Intro</b> en una casilla) para colocar las piezas con todo a la vez. Al guardar o exportar un tablero se calcula antes si hacía falta.</p>
   <h4>2. La fresa</h4>
   <p>Elige la fresa de la base de herramientas (o escribe su diámetro). Entre pieza y pieza se deja el diámetro de la fresa más la holgura, para que los dos cortes no se toquen.</p>
   <h4>Cortadora láser</h4>
@@ -1161,7 +1169,18 @@ function pintarVista() {
 }
 function botones(hay) { ['btnCalcador', 'btnJSON', 'btnTodos', 'btnPNG', 'btnSVG', 'btnDXF', 'btnGLaser', 'btnSVGLaser'].forEach(id => $(id).disabled = !hay); $('btnTodos').style.display = resultado && resultado.tableros.length > 1 ? '' : 'none'; $('btnSoltar').style.display = piezas.some(p => p.fijas) ? '' : 'none'; }
 function notaSeparacion() { const T = datosTablero(); $('notaSep').textContent = isFinite(T.sep) ? `Separación entre piezas: ${f1(T.sep)} mm (${T.laser ? 'ancho del corte del láser' : 'diámetro de la fresa'} ${T.laser ? (+T.K.toFixed(2)).toString() : f1(T.K)} + holgura ${f1(Math.max(0, T.Hg))}).` : ''; document.body.classList.toggle('laser', T.laser); }
-function todo() { calcular(); pintarTiposCanto(); pintarLista(); pintarVista(); notaSeparacion(); guardar(); }
+function todo() { pendiente = false; calcular(); pintarTiposCanto(); pintarLista(); pintarVista(); notaSeparacion(); guardar(); estadoCalcular(); sincronizarTipico(); }
+// los parámetros y las piezas se cambian sin recalcular (es lo lento): el anidamiento se calcula con ▶ Calcular
+let pendiente = false;
+function estadoCalcular() { $('btnCalcular').classList.toggle('pendiente', pendiente); $('vista').classList.toggle('pendiente', pendiente); $('avisoPend').hidden = !pendiente; }
+function marcarPendiente(lista) { pendiente = true; if (lista !== false) pintarLista(); notaSeparacion(); guardar(); estadoCalcular(); sincronizarTipico(); }
+// «Medida típica» enseña la del tablero elegido (o «a medida» si no es ninguna)
+function sincronizarTipico() {
+  const L = num($('tL').value), A = num($('tA').value), G = num($('tG').value), ops = [...$('tTipico').options].filter(o => o.value);
+  const igual = ops.filter(o => { const v = o.value.split('x').map(Number); return v[0] === L && v[1] === A; });
+  const o = igual.find(o => { const g = +o.value.split('x')[2]; return !g || g === G; }) || igual[0];
+  $('tTipico').value = o ? o.value : '';
+}
 
 // ════════════════════════════════════════════════════════════════════
 //  Eventos, guardado y tema
@@ -1186,13 +1205,18 @@ function cargar() {
   piezas.forEach(p => { if (!COLORES.some(c => c.id === p.color)) p.color = colorNuevo(); if (p.fijas && typeof p.fijas !== 'object') delete p.fijas; });
   if (d.costes && Array.isArray(d.costes.tipos) && d.costes.tipos.length) costes = { ...costes, ...d.costes };
 }
-['tL', 'tA', 'tG', 'tP', 'tM', 'hD', 'hH', 'lK'].forEach(id => $(id).addEventListener('input', todo));
-$('tTipico').addEventListener('change', () => { const v = $('tTipico').value.split('x').map(Number); if (v.length < 2 || !v[0]) return; $('tL').value = v[0]; $('tA').value = v[1]; if (v[2]) $('tG').value = v[2]; $('tTipico').value = ''; todo(); });
+['tL', 'tA', 'tG', 'tP', 'tM', 'hD', 'hH', 'lK'].forEach(id => $(id).addEventListener('input', () => marcarPendiente()));
+$('tTipico').addEventListener('change', () => { const v = $('tTipico').value.split('x').map(Number); if (v.length < 2 || !v[0]) return; $('tL').value = v[0]; $('tA').value = v[1]; if (v[2]) $('tG').value = v[2]; marcarPendiente(); });
+$('btnCalcular').onclick = () => { todo(); snack(resultado ? `Anidamiento calculado: ${resultado.tableros.length} tablero${resultado.tableros.length === 1 ? '' : 's'}` : 'Revisa las medidas del tablero'); };
+// Intro en una casilla de parámetros o de la lista: calcular
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && pendiente && e.target.matches('input, select') && !e.target.closest('.coste')) { e.preventDefault(); $('btnCalcular').click(); } });
+// lo que exporta o guarda el tablero lo hace con el cálculo al día
+document.addEventListener('click', e => { if (pendiente && e.target.closest('#btnCalcador, #btnJSON, #btnTodos, #btnPNG, #btnSVG, #btnGLaser, #btnSVGLaser, #btnDXF, #btnCoste')) todo(); }, true);
 ['lPot', 'lF', 'lPas', 'lPotG', 'lS'].forEach(id => $(id).addEventListener('input', guardar));
 ['lComp', 'lNom'].forEach(id => $(id).addEventListener('change', guardar));
-$('mMaq').addEventListener('change', () => { if (esLaser() && num($('hH').value) > 3) $('hH').value = 2; todo(); });   // con láser, las piezas casi juntas
-['tVeta', 'tCero', 'tModo'].forEach(id => $(id).addEventListener('change', todo));
-$('hSel').addEventListener('change', () => { const h = herramientaElegida(); if (h) $('hD').value = h.d; todo(); });  // todo() → pintarVista() → pintarCoste()
+$('mMaq').addEventListener('change', () => { if (esLaser() && num($('hH').value) > 3) $('hH').value = 2; marcarPendiente(); });   // con láser, las piezas casi juntas
+['tVeta', 'tCero', 'tModo'].forEach(id => $(id).addEventListener('change', () => marcarPendiente()));
+$('hSel').addEventListener('change', () => { const h = herramientaElegida(); if (h) $('hD').value = h.d; marcarPendiente(); });  // todo() → pintarVista() → pintarCoste()
 $('hD').addEventListener('input', () => { const h = herramientaElegida(); if (h && Math.abs(num($('hD').value) - h.d) > 1e-9) $('hSel').value = ''; });
 $('lista').addEventListener('input', e => {
   const tr = e.target.closest('tr'), p = tr && piezas.find(q => q.id === tr.dataset.id), c = e.target.dataset.c; if (!p || !c) return;
@@ -1200,17 +1224,17 @@ $('lista').addEventListener('input', e => {
   if (c === 'nombre') p.nombre = e.target.value.slice(0, 60);
   else if (c === 'veta') p.veta = e.target.checked;
   else { const v = num(e.target.value); const ok = c === 'cant' ? v >= 0 : v > 0; e.target.classList.toggle('mal', !ok); if (!ok) return; p[c] = c === 'cant' ? Math.min(500, Math.round(v)) : v; }
-  calcular(); pintarVista(); guardar();
-  const fuera = new Set(resultado ? resultado.sinColocar.map(q => q.id) : []); document.querySelectorAll('#lista tr').forEach(r => r.classList.toggle('sinColocar', fuera.has(r.dataset.id)));
+  if (c === 'nombre') { pintarVista(); guardar(); return; }
+  marcarPendiente(false);
 });
 $('lista').addEventListener('change', e => {
   const c = e.target.dataset.c, tr = e.target.closest('tr'), p = tr && piezas.find(q => q.id === tr.dataset.id); if (!p) return;
-  if (c === 'veta') { p.veta = e.target.checked; todo(); }
+  if (c === 'veta') { p.veta = e.target.checked; marcarPendiente(false); }
   else if (c === 'giro') {
     const v = e.target.value; p.giro = v === 'auto' ? null : +v;
     // las unidades colocadas a mano también se giran, sobre su centro
     if (p.fijas && v !== 'auto') Object.values(p.fijas).forEach(f => { const a = geomPieza(p, f.g), b = geomPieza(p, +v); f.x += (a.w - b.w) / 2; f.y += (a.h - b.h) / 2; f.g = +v; });
-    todo();
+    marcarPendiente(false);
   }
   else if (c === 'color') { p.color = e.target.value; e.target.style.background = colorDe(p).c; pintarVista(); guardar(); }
   else if (c === 'tipoCanto') { p.tipoCanto = e.target.value; pintarCoste(); guardar(); }
@@ -1220,7 +1244,7 @@ $('lista').addEventListener('click', e => {
   if (g) { const p = piezas.find(q => q.id === e.target.closest('tr').dataset.id); if (!p) return; const l = g.dataset.canto;
     if (l === 'perim') p.cantoPerim = !p.cantoPerim; else { p.cantos = { ...cantosDe(p), [l]: !cantosDe(p)[l] }; if (!p.cantos[l]) delete p.cantos[l]; }
     pintarLista(); pintarVista(); guardar(); return; }
-  if (!e.target.closest('[data-quitar]')) return; const id = e.target.closest('tr').dataset.id; piezas = piezas.filter(p => p.id !== id); todo(); });
+  if (!e.target.closest('[data-quitar]')) return; const id = e.target.closest('tr').dataset.id; piezas = piezas.filter(p => p.id !== id); marcarPendiente(); });
 $('tableros').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; tableroVisto = +b.dataset.tab; pintarVista(); });
 // cantos y coste
 [['cTablero', 'tablero'], ['cExceso', 'exceso'], ['cMaquina', 'maquina'], ['cF', 'F'], ['cPaso', 'paso'], ['cCarga', 'carga']].forEach(([id, k]) => $(id).addEventListener('input', () => { const t = $(id).value.trim(), ok = t === '' || num(t) >= 0; $(id).classList.toggle('mal', !ok); if (!ok) return; costes[k] = t; pintarCoste(); guardar(); }));
@@ -1234,8 +1258,8 @@ $('btnTipoCanto').onclick = () => { costes.tipos.push({ id: 'c' + Date.now().toS
 $('btnCoste').onclick = csvCoste;
 $('btnAbrir').onclick = () => $('archivo').click();
 $('archivo').onchange = e => { abrirArchivos([...e.target.files]); e.target.value = ''; };
-$('btnRect').onclick = () => { piezas.push({ id: nuevoId(), nombre: `Pieza ${piezas.length + 1}`, tipo: 'rect', L: 400, A: 300, cant: 1, veta: true, giro: null, color: colorNuevo() }); todo(); const ins = document.querySelector('#lista tr:last-child input[data-c="nombre"]'); if (ins) { ins.focus(); ins.select(); } };
-$('btnVaciar').onclick = () => { if (!piezas.length || !confirm('¿Quitar todas las piezas de la lista?')) return; piezas = []; todo(); };
+$('btnRect').onclick = () => { piezas.push({ id: nuevoId(), nombre: `Pieza ${piezas.length + 1}`, tipo: 'rect', L: 400, A: 300, cant: 1, veta: true, giro: null, color: colorNuevo() }); marcarPendiente(); const ins = document.querySelector('#lista tr:last-child input[data-c="nombre"]'); if (ins) { ins.focus(); ins.select(); } };
+$('btnVaciar').onclick = () => { if (!piezas.length || !confirm('¿Quitar todas las piezas de la lista?')) return; piezas = []; marcarPendiente(); };
 $('btnPlantilla').onclick = () => descargar('﻿nombre;largo;ancho;cantidad;veta;canto largo;canto ancho;tipo de canto\nCostado;720;400;2;sí;1;0;PVC 2 mm\nBalda;560;380;3;sí;1;0;PVC 2 mm\nTapa;800;420;1;sí;2;2;PVC 2 mm\nTrasera;720;560;1;no;0;0;\n', 'despiece_plantilla.csv', 'text/csv');
 $('btnCSV').onclick = () => { const r = piezas.filter(p => p.tipo === 'rect'); if (!r.length) { snack('No hay piezas rectangulares en la lista'); return; }
   descargar('﻿nombre;largo;ancho;cantidad;veta;canto largo;canto ancho;tipo de canto\n' + r.map(p => { const c = cantosDe(p), n = nCantos(p);
@@ -1385,6 +1409,7 @@ function aplicarEscala(a) {
 const vista = $('vista');
 vista.addEventListener('pointerdown', e => {
   if (!resultado || !vistaMap || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  if (pendiente) { snack('Pulsa ▶ Calcular: el dibujo es del cálculo anterior'); return; }
   const t = resultado.tableros[tableroVisto]; if (!t) return;
   const asa = e.target.closest('[data-asa]'), g = e.target.closest('.pz'), pt = aTablero(e);
   if (asa) {

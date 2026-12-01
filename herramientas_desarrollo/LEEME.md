@@ -56,6 +56,8 @@ No hacen falta para usar el programa: solo para cambiarlo.
 
 `../assets/anidador/anidador.html` es el Anidador de la Suite CNC con un añadido al final: con `?desde=rebanadas` avisa `anidador-listo` al programa y recibe `rebanadas-piezas` (`piezas`: proyectos del Calcador, uno por costilla, con su contorno exterior y los agujeros como contornos interiores; `tablero`: largo, ancho, grosor, margen). Si se actualiza el Anidador, hay que volver a pegar ese bloque.
 
+Desde la v10 del Anidador (Made-rebanadas 1.7.1) los cambios de parámetros llaman a `marcarPendiente()` en lugar de `todo()`: el anidamiento solo se calcula con **▶ Calcular** (`#btnCalcular`), con Intro, al recibir piezas o abrir archivos, al mover piezas a mano y, antes de exportar, si estaba pendiente. `sincronizarTipico()` deja en «Medida típica» el tablero que coincide con el largo, el ancho y el grosor.
+
 ## Formato del proyecto (.json)
 
 - `largo`: mm a lo largo del mueble (eje X).

@@ -1,5 +1,10 @@
 # Novedades de Made-rebanadas
 
+## v1.7.1
+
+- Anidador: botón **▶ Calcular**. Los cambios de tablero, fresa, máquina o piezas ya no recalculan el anidamiento a cada tecla (iba lento): el dibujo se queda gris, el botón se pone naranja y se calcula al pulsarlo (o con Intro). Al guardar o exportar se calcula antes si hace falta.
+- Anidador: **Medida típica** enseña el nombre del tablero elegido (o «a medida»), y hay **medio tablero de 1220 × 1220**.
+
 ## v1.7
 
 - Paneles de pared: **otro montaje, con listones ranurados** (Pared: montaje → Montaje). En lugar de rastreles, contra la pared van listones planos del mismo tablero que las lamas, cortados con la CNC, con una **ranura rectangular por lama** (con hueso de perro). Cada lama lleva detrás una **espiga** por listón que entra en su ranura. Un listón ancho abajo que hace de base, uno estrecho arriba y, si se quiere, listones intermedios; alto de la espiga, márgenes, vuelo, holgura y largo máximo (los más largos se parten entre dos lamas en tramos a, b…, y también entre módulos y en los huecos).
