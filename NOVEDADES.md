@@ -1,5 +1,12 @@
 # Novedades de Made-rebanadas
 
+## v1.8
+
+- Paneles de pared con **contorno curvo** (Pared: montaje → Contorno curvo): el panel ya no llena la pared de arriba abajo, lo recortan dos curvas suaves, abajo y arriba (a izquierda y derecha con lamas horizontales). **Curvas libres** (cada una con sus puntos) o **paralelas** (una banda del alto que digas que serpentea).
+- Las curvas se editan en la vista de frente (▦): arrastrar los puntos, doble clic para añadir y clic derecho para quitar. Se guardan en proporción del panel y se estiran con él.
+- Con **listones ranurados**, cada listón sigue su curva y se corta con esa forma (espigas y ranuras a la altura de cada lama). En el plano, la hoja 2 da la altura más baja y más alta de cada listón.
+- Ejemplos nuevos: **Panel de contorno libre** y **Banda ondulada en la pared**.
+
 ## v1.7.1
 
 - Anidador: botón **▶ Calcular**. Los cambios de tablero, fresa, máquina o piezas ya no recalculan el anidamiento a cada tecla (iba lento): el dibujo se queda gris, el botón se pone naranja y se calcula al pulsarlo (o con Intro). Al guardar o exportar se calcula antes si hace falta.

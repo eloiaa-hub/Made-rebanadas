@@ -1,6 +1,6 @@
 # Made-rebanadas — Por Eloi A.A.
 
-**Versión 1.7.1** · novedades en [NOVEDADES.md](NOVEDADES.md)
+**Versión 1.8** · novedades en [NOVEDADES.md](NOVEDADES.md)
 
 **Portada en línea:** <https://eloiaa-hub.github.io/Made-rebanadas/>
 
@@ -19,7 +19,7 @@ Funciona en el navegador (Chrome, Edge o Firefox), sin instalar nada y **sin con
 
 - **Forma paramétrica**: plantillas de banco ondulado, tumbona, pouf / taburete, mesa baja «ola», estantería «duna», forma libre y «vacío: empezar de cero», elegidas en una cuadrícula con fotos y con sus medidas en deslizadores.
 - **Perfiles clave**: la forma se define con unos pocos perfiles a lo largo del mueble; cada costilla es la mezcla suave de los perfiles que tiene a los lados. Se editan a mano (puntos de curva o de esquina)) o se traen de un **DXF** dibujado en otro programa.
-- **Cinco tipos**: costillas unidas con varillas (en planta recta, en **arco** o **en S**), **retícula entrelazada** a media madera, **radiales** (lámparas y columnas alrededor de un tubo, con discos de unión), **paneles de pared** (lamas sobre rastreles o con espigas en listones ranurados cortados del mismo tablero) y **piezas planas** (sillas, taburetes y bancos de tableros con forma, que encajan a media madera, con espigas en cajas pasantes (con cuña si se quiere), con esquinas dentadas o espigas en T, o solapadas con tacos o tornillos; las uniones salen solas, también con piezas inclinadas; comprueba el vuelco de las sillas y anima el montaje).
+- **Cinco tipos**: costillas unidas con varillas (en planta recta, en **arco** o **en S**), **retícula entrelazada** a media madera, **radiales** (lámparas y columnas alrededor de un tubo, con discos de unión), **paneles de pared** (lamas sobre rastreles o con espigas en listones ranurados cortados del mismo tablero, de arriba abajo o con un contorno curvo) y **piezas planas** (sillas, taburetes y bancos de tableros con forma, que encajan a media madera, con espigas en cajas pasantes (con cuña si se quiere), con esquinas dentadas o espigas en T, o solapadas con tacos o tornillos; las uniones salen solas, también con piezas inclinadas; comprueba el vuelco de las sillas y anima el montaje).
 - **Pieza de prueba de holgura**: un retal con ranuras y cajas de varios anchos para ajustar la holgura al tablero real antes de cortar el mueble.
 - **Figuras apiladas (planos seriados)**: capas horizontales de un modelo 3D pegadas unas sobre otras, alineadas con llaves cuadradas y triangulares; en DM con láser o en porex/XPS con hilo caliente.
 - **Ficha de práctica para alumnos** (enunciado, plano acotado, piezas y rúbrica), **muebles de kit** con perno y tuerca de barril o excéntricas, y **comprobación de la flexión** de asientos y baldas.

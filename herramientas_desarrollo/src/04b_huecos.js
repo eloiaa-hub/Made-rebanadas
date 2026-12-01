@@ -26,16 +26,14 @@ function dibujarHuecos(ctx, V) {
     }));
     // listones ranurados (detrás), cada tramo
     ctx.fillStyle = 'rgba(160,120,70,.35)';
-    (R.listones || []).forEach(l => {
-      const rc = hor ? [l.v - l.a / 2, l.a0, l.a, l.b0 - l.a0] : [l.a0, l.v - l.a / 2, l.b0 - l.a0, l.a];
-      const [x0, y0] = V.aPantalla(rc[0], rc[1] + rc[3]); ctx.fillRect(x0, y0, rc[2] * V.sc, rc[3] * V.sc);
-    });
+    (R.listones || []).forEach(l => { ctx.beginPath(); l.poly.forEach((p, i) => { const [x, y] = V.aPantalla(...(hor ? [p[1], p[0]] : p)); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); ctx.fill(); });
     // lamas vistas de frente (cada trozo)
     ctx.fillStyle = colorCostilla(.55); ctx.strokeStyle = colorCostilla(.9); ctx.lineWidth = 1;
     [...R.costillas.filter(c => c.ok), ...(R.trozos || []).filter(t => t.ok)].forEach(q => {
       const rc = hor ? [q.caja.y0, q.x - e / 2, q.caja.y1 - q.caja.y0, e] : [q.x - e / 2, q.caja.y0, e, q.caja.y1 - q.caja.y0];
       const [x0, y0] = V.aPantalla(rc[0], rc[1] + rc[3]); ctx.fillRect(x0, y0, Math.max(1, rc[2] * V.sc), rc[3] * V.sc);
     });
+    if (contornoActivo()) dibujarContorno(ctx, V);
     // módulos: raya discontinua entre uno y otro
     if ((R.modulosPared || []).length > 1) {
       let v0 = Infinity, v1 = -Infinity; [...R.costillas.filter(c => c.ok), ...(R.trozos || []).filter(t => t.ok)].forEach(c => { v0 = Math.min(v0, c.caja.y0); v1 = Math.max(v1, c.caja.y1); });
@@ -96,6 +94,33 @@ function dibujarHuecos(ctx, V) {
   ctx.fillStyle = acento; ctx.font = '600 12px system-ui';
   ctx.fillText(fr ? 'Huecos · frente del panel' : P.tipo === 'apilado' ? `Llaves y huecos · planta vista desde arriba (el frente, abajo) · capa ${(piezaSel() || {}).etq || ''} en color` : 'Huecos · perfil (cada hueco es un túnel de «desde» a «hasta»)', 8, V.h - 26);
 }
+// contorno curvo de la pared: las dos curvas y sus puntos (en la vista de frente)
+const aFrente = p => lamasH() ? [p[1], p[0]] : p;
+function dibujarContorno(ctx, V) {
+  const [L] = dimsContorno(), C = contornoP(), verde = '#23845a', n = 240;
+  ctx.save(); ctx.lineWidth = 2; ctx.strokeStyle = verde;
+  [[curvaInf, false], [curvaSup, C.modo === 'paralelas']].forEach(([f, disc]) => {
+    ctx.setLineDash(disc ? [7, 5] : []); ctx.beginPath();
+    for (let k = 0; k <= n; k++) { const x = L * k / n, [px, py] = V.aPantalla(...aFrente([x, f(x)])); k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+    ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  [['inf', puntosInf()], ['sup', puntosSup()]].forEach(([cu, pts]) => pts.forEach((p, i) => {
+    const [px, py] = V.aPantalla(...aFrente(p)), act = HU.arr && HU.arr.tipo === 'ct' && HU.arr.q.cu === cu && HU.arr.q.i === i;
+    ctx.beginPath(); ctx.arc(px, py, act ? 7 : 5.5, 0, PI2); ctx.fillStyle = act ? verde : cssVar('--vista'); ctx.fill(); ctx.stroke();
+  }));
+  const lab = (f, t, dy) => { const [px, py] = V.aPantalla(...aFrente([L * 0.02, f(L * 0.02)])); ctx.fillStyle = verde; ctx.font = '600 11.5px system-ui'; ctx.fillText(t, px + 4, py + dy); };
+  lab(curvaInf, lamasH() ? 'contorno izquierdo' : 'contorno de abajo', lamasH() ? -6 : 16); lab(curvaSup, lamasH() ? 'contorno derecho' : 'contorno de arriba', lamasH() ? -6 : -8);
+  ctx.restore();
+}
+// punto del contorno bajo el ratón: { cu: 'inf' | 'sup', i }
+function cercaContorno(mx, my) {
+  if (!contornoActivo() || !VH) return null;
+  for (const [cu, pts] of [['sup', puntosSup()], ['inf', puntosInf()]]) for (let i = 0; i < pts.length; i++) { const [x, y] = VH.aPantalla(...aFrente(pts[i])); if (Math.hypot(x - mx, y - my) < 9) return { cu, i }; }
+  return null;
+}
+// en paralelas, los puntos de arriba son los de abajo: se mueven y se quitan juntos
+const curvaEditable = cu => { const C = contornoP(); return cu === 'sup' && C.modo !== 'paralelas' ? C.sup : C.inf; };
 function asasHueco(h) {
   const g = giraHueco(h), c = centroHueco(h), R2 = p => g ? rotarPunto(p, c, g) : p;
   // asa de girar: encima del hueco (no en los huecos con mueble, que no giran)
@@ -132,6 +157,12 @@ function iniciarHuecos() {
     const r = c.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top, [u, v] = VH.aMundo(mx, my);
     c.setPointerCapture(ev.pointerId);
     if (ev.button === 1) { HU.arr = { tipo: 'pan', x: mx, y: my, ox: VH.ox, oy: VH.oy }; return; }
+    const ct = cercaContorno(mx, my);
+    if (ct) {
+      const pts = curvaEditable(ct.cu);
+      if (ev.button === 2) { if (ct.i > 0 && ct.i < pts.length - 1 && pts.length > 2) { pts.splice(ct.i, 1); cambio('Punto del contorno quitado'); } return; }
+      HU.arr = { tipo: 'ct', q: ct, movido: false }; VH.pintar(); return;
+    }
     const a = cerca(mx, my), h = huecoSel();
     if (ev.button === 2) { if (a && a.vert && h.pts.length > 3) { h.pts.splice(a.i, 1); cambio('Vértice quitado'); } return; }
     if (a) { HU.arr = { tipo: a.rot ? 'rot' : a.vert ? 'vert' : 'asa', a, x0: u, y0: v, orig: JSON.parse(JSON.stringify(h)), movido: false }; return; }
@@ -142,8 +173,18 @@ function iniciarHuecos() {
   c.addEventListener('pointermove', ev => {
     const r = c.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top, [u, v] = VH.aMundo(mx, my);
     $('#piePerfil').innerHTML = `<span>${P.tipo === 'pared' ? 'X' : 'u'} ${fmt(u)} · ${P.tipo === 'pared' ? 'Y' : 'v'} ${fmt(v)} mm</span>` + ayudaPerfil();
-    const A = HU.arr; if (!A) { c.style.cursor = cerca(mx, my) ? 'pointer' : 'default'; return; }
+    const A = HU.arr; if (!A) { c.style.cursor = cerca(mx, my) || cercaContorno(mx, my) ? 'pointer' : 'default'; return; }
     if (A.tipo === 'pan') { VH.ox = A.ox + mx - A.x; VH.oy = A.oy + my - A.y; VH.pintar(); return; }
+    if (A.tipo === 'ct') {   // punto del contorno: los de los extremos solo suben y bajan; los demás, entre sus vecinos
+      const C = contornoP(), pts = curvaEditable(A.q.cu), [L, H] = dimsContorno(), i = A.q.i, n = pts.length;
+      let [x, w] = lamasH() ? [v, u] : [u, v];
+      if (A.q.cu === 'sup' && C.modo === 'paralelas') w -= C.banda;
+      x = i === 0 ? 0 : i === n - 1 ? L : clamp(snapH(x, ev), pts[i - 1][0] * L + 10, pts[i + 1][0] * L - 10);
+      w = clamp(snapH(w, ev), 0, H);
+      pts[i] = aProp(x, w); A.movido = true;
+      $('#piePerfil').innerHTML = `<span>${A.q.cu === 'inf' ? 'Contorno de abajo' : 'Contorno de arriba'} · punto ${i + 1}: ${fmt(x)} · ${fmt(A.q.cu === 'sup' && C.modo === 'paralelas' ? w + C.banda : w)} mm</span>` + ayudaPerfil();
+      VH.pintar(); return;
+    }
     const h = huecoSel(), O = A.orig, du = u - A.x0, dv = v - A.y0; if (!h) return;
     if (Math.abs(du) + Math.abs(dv) > 0.5) A.movido = true;
     if (A.tipo === 'mover') {
@@ -175,9 +216,20 @@ function iniciarHuecos() {
     }
     ponerCamposHueco(); VH.pintar();
   });
-  const fin = () => { const A = HU.arr; HU.arr = null; if (A && A.movido && A.tipo !== 'pan') cambio(A.tipo === 'mover' ? 'Hueco movido' : 'Hueco cambiado de tamaño'); };
+  const fin = () => { const A = HU.arr; HU.arr = null; if (A && A.movido && A.tipo !== 'pan') cambio(A.tipo === 'ct' ? 'Contorno cambiado' : A.tipo === 'mover' ? 'Hueco movido' : 'Hueco cambiado de tamaño'); else if (A && A.tipo === 'ct') VH.pintar(); };
   c.addEventListener('pointerup', fin); c.addEventListener('pointercancel', fin);
   c.addEventListener('dblclick', ev => {
+    // doble clic sobre una curva del contorno: un punto más
+    if (contornoActivo()) {
+      const r = c.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top, [u, v] = VH.aMundo(mx, my), [x] = lamasH() ? [v, u] : [u, v], [L, H] = dimsContorno();
+      if (x > 5 && x < L - 5) for (const [cu, f] of [['inf', curvaInf], ['sup', curvaSup]]) {
+        const [px, py] = VH.aPantalla(...aFrente([x, f(x)]));
+        if (Math.hypot(px - mx, py - my) < 12) {
+          const C = contornoP(), pts = curvaEditable(cu), w = clamp(cu === 'sup' && C.modo === 'paralelas' ? f(x) - C.banda : f(x), 0, H), k = pts.findIndex(p => p[0] * L > x);
+          pts.splice(k < 0 ? pts.length - 1 : k, 0, aProp(x, w)); cambio('Punto del contorno añadido'); return;
+        }
+      }
+    }
     const h = huecoSel(); if (!h || h.forma !== 'libre') return;
     const r = c.getBoundingClientRect(), [u, v] = VH.aMundo(ev.clientX - r.left, ev.clientY - r.top);
     let mej = -1, md = Infinity; h.pts.forEach((p, i) => { const q = h.pts[(i + 1) % h.pts.length], d = distSeg(u, v, p, q); if (d < md) { md = d; mej = i; } });

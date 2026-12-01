@@ -39,26 +39,40 @@ function paredRanurado(res) {
   const e = grosor(), cs = res.costillas.filter(c => c.ok);
   res.listonesV = []; res.listonesMal = []; res.lamasFinas = []; res.listones = []; res.listonesSinClipper = !window.ClipperLib;
   if (!cs.length || !window.ClipperLib) return;
-  let vA = -Infinity, vB = Infinity;
-  cs.forEach(c => { const ints = intervalosV(c.poly, c.caja.x0 + 0.5); if (!ints.length) return; const I = ints.reduce((m, J) => J[1] - J[0] > m[1] - m[0] ? J : m); vA = Math.max(vA, I[0]); vB = Math.min(vB, I[1]); });
-  if (!(vB - vA > 60)) return;
-  const L = alturasListones(vA, vB); if (!L) return;
-  res.listonesV = L;
+  // borde de abajo y de arriba de cada lama (por detrás): el común a todas o, con contorno curvo, el de cada una
+  const intervalo = c => { const ints = intervalosV(c.poly, c.caja.x0 + 0.5); return ints.length ? ints.reduce((m, J) => J[1] - J[0] > m[1] - m[0] ? J : m) : null; };
+  const curvo = contornoActivo(), bordes = new Map();
+  if (curvo) cs.forEach(c => { const I = intervalo(c); if (I) bordes.set(c.i, I); });
+  else {
+    let vA = -Infinity, vB = Infinity;
+    cs.forEach(c => { const I = intervalo(c); if (!I) return; vA = Math.max(vA, I[0]); vB = Math.min(vB, I[1]); });
+    if (!(vB - vA > 60)) return;
+    cs.forEach(c => bordes.set(c.i, [vA, vB]));
+  }
+  // la altura de cada listón en cada lama (sin contorno, la misma en todas)
+  let T = null;
+  cs.forEach(c => { const I = bordes.get(c.i), L = I && alturasListones(I[0], I[1]); if (!L) { c.vL = null; return; } c.vL = L.map(l => l.v); if (!T) T = L; });
+  if (!T) return;
+  const conV = cs.filter(c => c.vL);
+  T.forEach((l, j) => { const vs = conV.map(c => c.vL[j]); l.vmin = Math.min(...vs); l.vmax = Math.max(...vs); l.v = vs.reduce((a, b) => a + b, 0) / vs.length; l.curvo = curvo && l.vmax - l.vmin > 0.5; });
+  res.listonesV = T; const L = T;
   cs.forEach(c => {
     const b = c.caja, x0 = b.x0;
+    if (!c.vL) { res.listonesMal.push(c.i); return; }
+    const V = c.vL;
     if (b.w < e + 15) res.lamasFinas.push(c.i);
     const cuerpo = [[x0 + e, b.y0 - 10], [b.x1 + 10, b.y0 - 10], [b.x1 + 10, b.y1 + 10], [x0 + e, b.y1 + 10]];
-    const espigas = L.map(l => [[x0 - 1, l.v - l.hE / 2], [x0 + e + 0.5, l.v - l.hE / 2], [x0 + e + 0.5, l.v + l.hE / 2], [x0 - 1, l.v + l.hE / 2]]);
+    const espigas = L.map((l, j) => [[x0 - 1, V[j] - l.hE / 2], [x0 + e + 0.5, V[j] - l.hE / 2], [x0 + e + 0.5, V[j] + l.hE / 2], [x0 - 1, V[j] + l.hE / 2]]);
     const trozos = [cuerpo, ...espigas].flatMap(r => booleana(c.base, [r], 'interseccion').map(q => q.poly));
     const U = booleana(trozos, [], 'union');
     if (!U.length) { res.listonesMal.push(c.i); return; }
     if (U.length > 1) res.lamasFinas.push(c.i);
     const poly = U[0].poly;
     // ¿sale entera cada espiga? (llega a la pared en todo su alto)
-    L.forEach(l => { const I = intervalosV(poly, x0 + 0.3).find(J => J[0] <= l.v - l.hE / 2 + 0.5 && J[1] >= l.v + l.hE / 2 - 0.5); if (!I) res.listonesMal.push(c.i); });
+    L.forEach((l, j) => { const I = intervalosV(poly, x0 + 0.3).find(J => J[0] <= V[j] - l.hE / 2 + 0.5 && J[1] >= V[j] + l.hE / 2 - 0.5); if (!I) res.listonesMal.push(c.i); });
     // esquinas interiores donde la espiga nace de la lama (hueso de perro)
     const esq = [];
-    L.forEach(l => [l.v - l.hE / 2, l.v + l.hE / 2].forEach(v => { const p = poly.find(q => Math.abs(q[0] - (x0 + e)) < 0.02 && Math.abs(q[1] - v) < 0.02); if (p) esq.push(p); }));
+    L.forEach((l, j) => [V[j] - l.hE / 2, V[j] + l.hE / 2].forEach(v => { const p = poly.find(q => Math.abs(q[0] - (x0 + e)) < 0.02 && Math.abs(q[1] - v) < 0.02); if (p) esq.push(p); }));
     poly.esq = esq;
     c.base = c.poly = poly; c.caja = cajaDe(poly); c.area = areaFirmada(poly); c.espigas = L.length;
   });
@@ -73,7 +87,7 @@ function construirListones(res) {
   const xs = cs.map(c => c.x).sort((p, q) => p - q), vuelo = Math.max(0, Rn.vuelo);
   const xA = Math.min(...res.costillas.filter(c => c.ok).map(c => c.x)) - e / 2 - vuelo, xB = Math.max(...res.costillas.filter(c => c.ok).map(c => c.x)) + e / 2 + vuelo;
   // tramos: los que dejan los huecos y los módulos (como los rastreles)
-  const Ls = res.listonesV.map(l => ({ j: l.j, v: l.v, tramos: usaHuecos() ? tramosRastrel(l.v, l.a, xA, xB) : [[xA, xB]] }));
+  const Ls = res.listonesV.map(l => ({ j: l.j, v: l.v, tramos: usaHuecos() ? tramosRastrel((l.vmin + l.vmax) / 2, l.vmax - l.vmin + l.a, xA, xB) : [[xA, xB]] }));
   const rast = res.rastreles; res.rastreles = Ls; cortarRastrelesModulos(res); res.rastreles = rast;
   // y los que son más largos que el tablero, entre dos lamas
   const LM = Math.max(300, Rn.largoMax || 2400);
@@ -89,6 +103,9 @@ function construirListones(res) {
   };
   Ls.forEach(ll => {
     const l = res.listonesV[ll.j], hS = l.hE + Math.max(0, Rn.holgura);
+    // altura del centro del listón en x: la de cada lama y, entre ellas, en línea recta (fuera, la de la lama del extremo)
+    const P0 = cs.filter(c => c.vL).map(c => [c.x, c.vL[l.j]]).sort((p, q) => p[0] - q[0]);
+    const vAt = x => { if (!P0.length) return l.v; if (x <= P0[0][0]) return P0[0][1]; for (let k = 1; k < P0.length; k++) if (x <= P0[k][0]) { const [xa, va] = P0[k - 1], [xb, vb] = P0[k]; return va + (vb - va) * (x - xa) / (xb - xa || 1); } return P0[P0.length - 1][1]; };
     const ts = ll.tramos.flatMap(t => { const r = partir(t); if (r.length > 1) res.listonesPartidos++; return r; }).filter(([p, q]) => q - p > 20);
     ts.forEach(([a0, b0], t) => {
       const xsT = xs.filter(x => x - e / 2 > a0 + 2 && x + e / 2 < b0 - 2);
@@ -96,9 +113,13 @@ function construirListones(res) {
       const pz = {
         i: 0, k: res.listones.length, z: true, liston: true, pos: l.pos, etq, nombre: 'Listón ' + etq, v: l.v, u: e / 2, x: l.v, a: l.a, hE: l.hE, a0, b0, ok: true,
         agujeros: [], ranuras: [], nVar: 0, huecos: [], ranurasX: xsT,
-        generar: () => [[a0, l.v - l.a / 2], [b0, l.v - l.a / 2], [b0, l.v + l.a / 2], [a0, l.v + l.a / 2]],
+        vAt, curvo: l.curvo,
+        // contorno: recto o, con contorno curvo, siguiendo la altura de las lamas
+        generar: () => { if (!l.curvo) return [[a0, l.v - l.a / 2], [b0, l.v - l.a / 2], [b0, l.v + l.a / 2], [a0, l.v + l.a / 2]];
+          const xsP = [a0, ...P0.map(p => p[0]).filter(x => x > a0 + 0.5 && x < b0 - 0.5), b0];
+          return [...xsP.map(x => [x, vAt(x) - l.a / 2]), ...xsP.slice().reverse().map(x => [x, vAt(x) + l.a / 2])]; },
         // ranura de cada lama, a derechas (es un hueco): w = grosor de la lama más la holgura
-        generarInt: w => xsT.map(x => [[x - w / 2, l.v - hS / 2], [x - w / 2, l.v + hS / 2], [x + w / 2, l.v + hS / 2], [x + w / 2, l.v - hS / 2]]),
+        generarInt: w => xsT.map(x => { const v = vAt(x); return [[x - w / 2, v - hS / 2], [x - w / 2, v + hS / 2], [x + w / 2, v + hS / 2], [x + w / 2, v - hS / 2]]; }),
       };
       pz.base = pz.poly = pz.generar(); pz.int = pz.generarInt(e + Math.max(0, Rn.holgura)); pz.caja = cajaDe(pz.poly);
       pz.area = areaFirmada(pz.poly) - pz.int.reduce((s, h) => s + Math.abs(areaFirmada(h)), 0);

@@ -199,8 +199,9 @@ function avisosRadial(res) {
 function avisosPared(res) {
   const A = res.avisos, e = grosor(), Pa = P.pared, add = (tipo, txt, cost) => A.push({ tipo, txt, cost });
   if (res.hueco < -0.01) add('error', `La separación (${fmt(res.sep, 1)} mm) es menor que el grosor (${fmt(e, 1)} mm): las lamas se pisan.`);
-  const vacias = res.costillas.filter(c => !c.ok).map(c => c.i);
+  const vacias = res.costillas.filter(c => !c.ok && !c.fueraContorno).map(c => c.i);
   if (vacias.length) add('error', `Sin forma: ${cst(vacias)}.`, vacias[0]);
+  if (contornoActivo()) avisosContorno(res, add);
   if (montajeRanurado()) avisosRanurado(res, add);
   else if (!Math.round(Pa.rastreles)) add('info', 'Sin rastreles: las lamas se fijan a un tablero trasero (va en la lista de compra) o directamente a la pared con escuadras.');
   else if (!res.rastreles.length) add('error', 'No caben los rastreles: las lamas son demasiado bajas para su altura y margen.');

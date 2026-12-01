@@ -312,6 +312,12 @@ function iniciarPanel() {
     if (relieveActivo() && Rl().fondo < grosor() + (P.pared.montaje === 'ranurado' ? 15 : P.pared.grueso - grosor() + 15)) Rl().fondo = P.pared.montaje === 'ranurado' ? grosor() + 15 : P.pared.grueso + 15;
     ponerMontaje(); cambio(P.pared.montaje === 'ranurado' ? 'Listones ranurados' : 'Rastreles');
   });
+  // contorno curvo de la pared
+  enlazar('#ctActivo', () => { const C = contornoP(); C.activo = $('#ctActivo').checked; ponerContorno(); cambio(C.activo ? 'Contorno curvo' : 'Pared entera'); if (C.activo && !UI.vistaHuecos) verHuecos(true); else if (UI.vistaHuecos) encuadrarHuecos(); });
+  enlazar('#ctModo', () => { const C = contornoP(); C.modo = $('#ctModo').value; if (C.modo === 'paralelas' && !(C.banda > 0)) C.banda = Math.round(dimsContorno()[1] * .65 / 5) * 5; ponerContorno(); cambio(C.modo === 'paralelas' ? 'Curvas paralelas' : 'Curvas libres'); });
+  enlazar('#ctBanda', () => { contornoP().banda = Math.max(40, +$('#ctBanda').value || 40); cambio(); });
+  $('#ctEditar').onclick = () => { if (!UI.vistaHuecos) verHuecos(true); else encuadrarHuecos(); };
+  $('#ctReset').onclick = () => { curvasContornoDefecto(contornoP()); ponerContorno(); cambio('Curvas de partida'); };
   const rn = (id, k, f) => enlazar(id, () => { ranuradoP()[k] = f(+$(id).value); $('#filaRnAInt').classList.toggle('oculto', !ranuradoP().intermedios); cambio(); });
   rn('#rnInf', 'anchoInf', v => Math.max(20, v || 150)); rn('#rnSup', 'anchoSup', v => Math.max(20, v || 60));
   rn('#rnInt', 'intermedios', v => clamp(Math.round(v || 0), 0, 8)); rn('#rnAInt', 'anchoInt', v => Math.max(20, v || 60));
@@ -686,7 +692,13 @@ function dialogoPiezaDXF() {
 }
 
 // pared: campos del montaje elegido (rastreles o listones ranurados)
+function ponerContorno() {
+  const C = P.pared.contorno || CONTORNO_DEF;
+  $('#ctActivo').checked = !!C.activo; $('#ctModo').value = C.modo === 'paralelas' ? 'paralelas' : 'libres'; $('#ctBanda').value = C.banda;
+  $('#ctCampos').classList.toggle('oculto', !C.activo); $('#filaCtBanda').classList.toggle('oculto', C.modo !== 'paralelas');
+}
 function ponerMontaje() {
+  ponerContorno();
   const ran = P.pared.montaje === 'ranurado', Rn = ranuradoP();
   $('#paMontaje').value = ran ? 'ranurado' : 'rastreles';
   $('#paRanCampos').classList.toggle('oculto', !ran); $('#paRastCampos').classList.toggle('oculto', ran);

@@ -559,11 +559,7 @@ function hojaPared(D, cabecera, tabla, o) {
     if (hor) D.rect(PX(a[0] - Pa.alto / 2), PY(Math.max(a[1], b[1])), Pa.alto * s, Math.abs(b[1] - a[1]) * s, 'f');
     else D.rect(PX(Math.min(a[0], b[0])), PY(r.v + Pa.alto / 2), Math.abs(b[0] - a[0]) * s, Pa.alto * s, 'f');
   }));
-  (R.listones || []).forEach(l => {
-    const a = puntoMarco(marcoEn(l.a0), 0, l.v), b = puntoMarco(marcoEn(l.b0), 0, l.v);
-    if (hor) D.rect(PX(a[0] - l.a / 2), PY(Math.max(a[1], b[1])), l.a * s, Math.abs(b[1] - a[1]) * s, 'f');
-    else D.rect(PX(Math.min(a[0], b[0])), PY(l.v + l.a / 2), Math.abs(b[0] - a[0]) * s, l.a * s, 'f');
-  });
+  (R.listones || []).forEach(l => D.poli(l.poly.map(p => { const q = puntoMarco(marcoEn(p[0]), 0, p[1]); return [PX(q[0]), PY(q[1])]; }), true, 'f'));
   D.relleno([226, 205, 172]).trazo(madera).grosor(0.15);
   rs.forEach(r => D.rect(PX(r[0]), PY(r[3]), Math.max(0.3, (r[2] - r[0]) * s), Math.max(0.3, (r[3] - r[1]) * s), 'b'));
   // módulos: una raya discontinua entre uno y otro, y su nombre con su medida
@@ -587,7 +583,7 @@ function hojaPared(D, cabecera, tabla, o) {
   cs.forEach((c, i) => { if (i % paso === 0 || i === cs.length - 1) { const r = rs[i]; if (hor) D.texto(PX(r[0]) - 2, PY((r[1] + r[3]) / 2) + 1.2, String(c.i + 1), { pt: 6.5, al: 'r', col: azul }); else D.texto(PX((r[0] + r[2]) / 2), PY(r[3]) - 1.5, String(c.i + 1), { pt: 6.5, al: 'c', col: azul }); } });
   const nomM = montajeRanurado() ? 'Listones ranurados' : 'Rastreles';
   const filas = [{ titulo: hor ? nomM + ' (posición de su centro desde la izquierda)' : nomM + ' (altura de su centro desde abajo)' }];
-  if (montajeRanurado()) (R.listonesV || []).forEach(l => { const ts = R.listones.filter(q => q.v === l.v); filas.push([`Listón L${l.j + 1} (${l.pos})`, `a ${fmt(l.v * k)} mm · ancho ${fmt(l.a * k)} mm · espiga ${fmt(l.hE * k)} mm · ` + (ts.length > 1 ? `${ts.length} trozos: ${ts.map(q => fmt((q.b0 - q.a0) * k)).join(' + ')} mm` : `largo ${fmt(ts.length ? (ts[0].b0 - ts[0].a0) * k : 0)} mm`)]); });
+  if (montajeRanurado()) (R.listonesV || []).forEach(l => { const ts = R.listones.filter(q => q.v === l.v); filas.push([`Listón L${l.j + 1} (${l.pos})`, `${l.curvo ? `sigue el contorno: de ${fmt(l.vmin * k)} a ${fmt(l.vmax * k)} mm` : `a ${fmt(l.v * k)} mm`} · ancho ${fmt(l.a * k)} mm · espiga ${fmt(l.hE * k)} mm · ` + (ts.length > 1 ? `${ts.length} trozos: ${ts.map(q => fmt((q.b0 - q.a0) * k)).join(' + ')} mm` : `largo ${fmt(ts.length ? (ts[0].b0 - ts[0].a0) * k : 0)} mm`)]); });
   R.rastreles.forEach(r => { const ts = (r.tramos || []).map(([a, b]) => fmt((b - a) * k)); filas.push([`Rastrel ${r.j + 1}`, `a ${fmt(r.v * k)} mm · ${fmt(Pa.alto * k, 1)} × ${fmt(Pa.grueso * k, 1)} mm · ` + (ts.length > 1 ? `${ts.length} trozos: ${ts.join(' + ')} mm` : `${ts[0] || fmt(cm.rastrel)} mm`)]); });
   if ((R.modulosPared || []).length > 1) filas.push([`${R.modulosPared.length} módulos ${hor ? 'a lo alto' : 'a lo ancho'}`, R.modulosPared.map((m, j) => `M${j + 1}: lamas ${m.desde + 1}–${m.hasta + 1}, ${fmt(m.ancho * k)} mm`).join(' · ')]);
   filas.push(['Separación entre lamas', `${fmt(cm.sep, 1)} mm entre centros (hueco ${fmt(Math.max(0, cm.hueco), 1)} mm${huecoModulos() && (R.modulosPared || []).length > 1 ? `; entre módulos, ${fmt((Math.max(0, cm.hueco / k) + huecoModulos()) * k, 1)} mm` : ''})`]);

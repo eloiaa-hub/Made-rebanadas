@@ -8,7 +8,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
-const VERSION = '1.7.1';
+const VERSION = '1.8';
 const T = window.THREE;
 
 /* ===================== UTILIDADES ===================== */

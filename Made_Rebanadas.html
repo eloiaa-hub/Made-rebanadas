@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Made-rebanadas — Por Eloi A.A.</title>
-<link rel="stylesheet" href="assets/css/estilo.css?v=202612011908">
+<link rel="stylesheet" href="assets/css/estilo.css?v=202612011937">
 </head>
 <body>
 <header class="barra">
@@ -277,6 +277,13 @@
       <h3>Pared: montaje</h3>
       <div class="sec-cuerpo">
         <label class="fila" title="Lamas verticales (de pie) u horizontales (tumbadas)">Lamas <select id="paOrient"><option value="v">Verticales</option><option value="h">Horizontales</option></select></label>
+        <label class="fila" title="En lugar de llenar la pared de arriba abajo, el panel se recorta por una curva abajo y otra arriba (con lamas horizontales: a la izquierda y a la derecha)">Contorno curvo <input type="checkbox" id="ctActivo"></label>
+        <div id="ctCampos">
+        <label class="fila" title="Libres: cada curva con sus puntos. Paralelas: la de arriba es la de abajo subida un alto fijo (una banda que serpentea)">Curvas <select id="ctModo"><option value="libres">Libres (arriba y abajo distintas)</option><option value="paralelas">Paralelas (una banda)</option></select></label>
+        <label class="fila" id="filaCtBanda" title="Alto de la banda, medido en vertical">Alto de la banda (mm) <input type="number" id="ctBanda" min="40" step="10"></label>
+        <div class="fila" style="gap:6px;justify-content:flex-start"><button id="ctEditar" title="Abre la vista de frente para mover los puntos de las curvas">✎ Editar las curvas</button><button id="ctReset" title="Vuelve a las curvas de partida">↺ De partida</button></div>
+        <p class="nota">En la vista de frente (▦): arrastra los puntos ● de cada curva; doble clic sobre una curva añade un punto y clic derecho en un punto lo quita. Mayús: sin rejilla.</p>
+        </div>
         <label class="fila" title="Rastreles: listones comprados que pasan por unas muescas detrás de las lamas. Listones ranurados: listones del mismo tablero, cortados con la CNC, con una ranura por lama; las lamas llevan espigas que entran en las ranuras">Montaje <select id="paMontaje"><option value="rastreles">Rastreles (muescas en las lamas)</option><option value="ranurado">Listones ranurados (espigas en las lamas)</option></select></label>
         <div id="paRanCampos">
         <p class="nota">Contra la pared van unos listones del mismo tablero que las lamas, con una ranura por lama (con hueso de perro). Cada lama lleva detrás una espiga por listón que entra en su ranura. El de abajo, ancho, hace de base.</p>
@@ -521,15 +528,15 @@
 <input type="file" id="fLetra" class="oculto" accept=".ttf,.otf,.woff,.woff2">
 <div id="aviso" class="aviso"></div>
 
-<script src="assets/js/three-bundle.js?v=202612011908"></script>
-<script src="assets/texturas/texturas.js?v=202612011908"></script>
+<script src="assets/js/three-bundle.js?v=202612011937"></script>
+<script src="assets/texturas/texturas.js?v=202612011937"></script>
 <script src="assets/texturas/pbr/roble.js"></script>
 <script src="assets/texturas/pbr/nogal.js"></script>
 <script src="assets/texturas/pbr/fresno.js"></script>
 <script src="assets/texturas/pbr/haya.js"></script>
 <script src="assets/texturas/pbr/pino.js"></script>
-<script src="assets/ejemplos/ejemplos.js?v=202612011908"></script>
-<script src="assets/js/clipper.js?v=202612011908"></script>
-<script src="assets/js/app.js?v=202612011908"></script>
+<script src="assets/ejemplos/ejemplos.js?v=202612011937"></script>
+<script src="assets/js/clipper.js?v=202612011937"></script>
+<script src="assets/js/app.js?v=202612011937"></script>
 </body>
 </html>

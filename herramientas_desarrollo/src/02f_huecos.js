@@ -458,7 +458,7 @@ function avisosHuecos(res) {
     const Pa = P.pared;
     // con listones ranurados: cada trozo tiene que tener una espiga dentro de una ranura (o agarrarse a un mueble)
     if (montajeRanurado() && (res.listones || []).length) {
-      const sueltos = todas.filter(q => q.conHuecos && q.puerta == null && !tocaMueble(q) && !res.listones.some(l => q.caja.y0 <= l.v - l.hE / 2 + 0.5 && q.caja.y1 >= l.v + l.hE / 2 - 0.5 && q.caja.x0 < grosor() - 0.5 && l.ranurasX.some(x => Math.abs(x - q.x) < 0.01)));
+      const sueltos = todas.filter(q => q.conHuecos && q.puerta == null && !tocaMueble(q) && !res.listones.some(l => q.caja.y0 <= l.vAt(q.x) - l.hE / 2 + 0.5 && q.caja.y1 >= l.vAt(q.x) + l.hE / 2 - 0.5 && q.caja.x0 < grosor() - 0.5 && l.ranurasX.some(x => Math.abs(x - q.x) < 0.01)));
       if (sueltos.length) add('error', `Huecos: ${sueltos.length} trozo${sueltos.length > 1 ? 's' : ''} de lama sin espiga en ningún listón ni mueble (${sueltos.slice(0, 5).map(q => q.nombre).join(', ')}${sueltos.length > 5 ? '…' : ''}): quedarían sueltos. Pon un listón intermedio, mueve el hueco o hazlo con mueble.`, sueltos[0].padre ? sueltos[0].padre.i : sueltos[0].i);
     }
     // cada trozo tiene que agarrarse a un rastrel (tener la muesca dentro) o al mueble del hueco

@@ -50,7 +50,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
 
 <header class="port">
   <h1>Made-rebanadas</h1>
-  <p>Manual de uso · versión 1.7.1 · Muebles orgánicos hechos con costillas de tablero, sin internet · Por Eloi A.A.</p>
+  <p>Manual de uso · versión 1.8 · Muebles orgánicos hechos con costillas de tablero, sin internet · Por Eloi A.A.</p>
 </header>
 
 <figure><img src="img/portada.jpg" alt="Banco ondulado hecho con costillas de contrachapado"></figure>
@@ -301,6 +301,20 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
   </div>
 </div>
 <figure><img src="img/plano_pared.jpg" alt="Plano de la pared" style="max-width:640px"><figcaption>Hoja 2 del plano: alzado con las lamas numeradas y la altura de cada rastrel.</figcaption></figure>
+<h3>Contorno curvo: el panel no tiene que llenar la pared</h3>
+<p>Con <b>Pared: montaje → Contorno curvo</b>, el panel ya no va de arriba abajo: lo recortan <b>dos curvas suaves</b>, una abajo y otra arriba (con lamas horizontales, a la izquierda y a la derecha). Cada lama se corta por las dos curvas a la altura de su centro; las que se quedan sin alto no se cortan.</p>
+<div class="dos">
+  <figure><img src="img/contorno_frente.png" alt="Curvas del contorno en la vista de frente"><figcaption>Vista de frente (▦): las dos curvas, en verde, con sus puntos.</figcaption></figure>
+  <figure><img src="img/contorno_3d.jpg" alt="Panel de contorno libre"><figcaption>Ejemplo «Panel de contorno libre»: curvas libres arriba y abajo.</figcaption></figure>
+</div>
+<ul>
+  <li><b>Curvas libres</b>: la de abajo y la de arriba tienen sus propios puntos y pueden ir cada una a su aire.</li>
+  <li><b>Curvas paralelas</b>: la de arriba es la de abajo subida el <b>alto de la banda</b>: una banda de lamas que serpentea por la pared (en la vista de frente, la de arriba sale en discontinua y se mueve con la de abajo).</li>
+  <li>Para editarlas, <b>✎ Editar las curvas</b> abre la vista de frente: <b>arrastra los puntos</b> ● (los de los extremos solo suben y bajan), <b>doble clic</b> sobre una curva añade un punto y <b>clic derecho</b> en un punto lo quita. Mayús: sin rejilla. <b>↺ De partida</b> vuelve a las curvas del principio.</li>
+  <li>La curva pasa suave por todos sus puntos, sin esquinas. Los puntos se guardan en proporción del panel: si cambias el ancho o el alto, las curvas se estiran con él.</li>
+  <li>Va muy bien con los <b>listones ranurados</b> (más abajo): cada listón <b>sigue su curva</b> (el de abajo, la curva de abajo; el de arriba, la de arriba; los intermedios, repartidos entre las dos) y se corta con esa forma en la CNC. Con <b>rastreles</b>, que son rectos, solo se ponen donde llegan todas las lamas.</li>
+</ul>
+<figure><img src="img/contorno_banda.jpg" alt="Banda ondulada vista desde detrás" style="max-width:620px"><figcaption>Ejemplo «Banda ondulada en la pared» (curvas paralelas) visto desde detrás: los listones ranurados siguen la banda.</figcaption></figure>
 <h3>Otro montaje: listones ranurados (espigas en las lamas)</h3>
 <p>En <b>Pared: montaje → Montaje</b> elige <b>Listones ranurados</b> en lugar de rastreles. Contra la pared van unos <b>listones planos del mismo tablero</b> que las lamas, cortados con la CNC, con una <b>ranura rectangular por cada lama</b> (con hueso de perro en las esquinas). Cada lama lleva detrás una <b>espiga</b> (un saliente) por listón, que entra en su ranura. No hace falta comprar rastreles: todo sale del tablero y la lama se coloca sola en su sitio.</p>
 <div class="dos">
@@ -319,6 +333,7 @@ footer{margin-top:18px;break-before:avoid;border-top:1px solid var(--b);padding-
       <li><b>Listón más largo</b> (2400 mm): si el panel es más ancho, cada listón se parte entre dos lamas en tramos <b>a, b…</b> (L1a, L1b…). También se cortan entre módulos y donde hay un hueco.</li>
       <li>El fondo del panel no cambia: el listón ocupa los primeros milímetros (su grosor) y la lama empieza delante. Si la lama es muy poco profunda, el programa avisa: sube el <b>fondo mínimo</b>.</li>
       <li>Con <b>lamas horizontales</b>, los listones van de pie: el «de abajo» es el de la izquierda.</li>
+      <li>Con <b>contorno curvo</b>, cada listón sigue su curva y la hoja 2 del plano da su altura más baja y más alta.</li>
       <li>Ejemplo: <b>Panel ondulado con listones ranurados</b> (🪑 Ejemplos).</li>
     </ul>
   </div>

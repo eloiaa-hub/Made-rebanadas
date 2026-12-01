@@ -8,7 +8,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
-const VERSION = '1.7.1';
+const VERSION = '1.8';
 const T = window.THREE;
 
 /* ===================== UTILIDADES ===================== */
@@ -291,6 +291,8 @@ function calcular() {
     const caja = ok ? cajaDe(poly) : { x0: 0, y0: 0, x1: 0, y1: 0, w: 0, h: 0 };
     res.costillas.push({ i, x, poly: ok ? poly : [], base: ok ? poly : [], ok, caja, area: ok ? areaFirmada(poly) : 0, agujeros: [], nVar: 0, ranuras: [], etq: String(i + 1), nombre: (P.tipo === 'pared' ? 'Lama ' : 'Costilla ') + (i + 1) });
   }
+  // pared con contorno curvo: cada lama se recorta por la curva de abajo y la de arriba
+  if (contornoActivo()) recortarContorno(res);
   // figura: fuera las costillas muy pequeñas de los extremos (puntas de los hombros, orejas…)
   if (figuraActiva() && P.figura.minArea > 0) {
     const amax = Math.max(0, ...res.costillas.map(c => Math.abs(c.area)));
@@ -844,8 +846,9 @@ function avisosRadial(res) {
 function avisosPared(res) {
   const A = res.avisos, e = grosor(), Pa = P.pared, add = (tipo, txt, cost) => A.push({ tipo, txt, cost });
   if (res.hueco < -0.01) add('error', `La separación (${fmt(res.sep, 1)} mm) es menor que el grosor (${fmt(e, 1)} mm): las lamas se pisan.`);
-  const vacias = res.costillas.filter(c => !c.ok).map(c => c.i);
+  const vacias = res.costillas.filter(c => !c.ok && !c.fueraContorno).map(c => c.i);
   if (vacias.length) add('error', `Sin forma: ${cst(vacias)}.`, vacias[0]);
+  if (contornoActivo()) avisosContorno(res, add);
   if (montajeRanurado()) avisosRanurado(res, add);
   else if (!Math.round(Pa.rastreles)) add('info', 'Sin rastreles: las lamas se fijan a un tablero trasero (va en la lista de compra) o directamente a la pared con escuadras.');
   else if (!res.rastreles.length) add('error', 'No caben los rastreles: las lamas son demasiado bajas para su altura y margen.');
@@ -2015,7 +2018,7 @@ function avisosHuecos(res) {
     const Pa = P.pared;
     // con listones ranurados: cada trozo tiene que tener una espiga dentro de una ranura (o agarrarse a un mueble)
     if (montajeRanurado() && (res.listones || []).length) {
-      const sueltos = todas.filter(q => q.conHuecos && q.puerta == null && !tocaMueble(q) && !res.listones.some(l => q.caja.y0 <= l.v - l.hE / 2 + 0.5 && q.caja.y1 >= l.v + l.hE / 2 - 0.5 && q.caja.x0 < grosor() - 0.5 && l.ranurasX.some(x => Math.abs(x - q.x) < 0.01)));
+      const sueltos = todas.filter(q => q.conHuecos && q.puerta == null && !tocaMueble(q) && !res.listones.some(l => q.caja.y0 <= l.vAt(q.x) - l.hE / 2 + 0.5 && q.caja.y1 >= l.vAt(q.x) + l.hE / 2 - 0.5 && q.caja.x0 < grosor() - 0.5 && l.ranurasX.some(x => Math.abs(x - q.x) < 0.01)));
       if (sueltos.length) add('error', `Huecos: ${sueltos.length} trozo${sueltos.length > 1 ? 's' : ''} de lama sin espiga en ningún listón ni mueble (${sueltos.slice(0, 5).map(q => q.nombre).join(', ')}${sueltos.length > 5 ? '…' : ''}): quedarían sueltos. Pon un listón intermedio, mueve el hueco o hazlo con mueble.`, sueltos[0].padre ? sueltos[0].padre.i : sueltos[0].i);
     }
     // cada trozo tiene que agarrarse a un rastrel (tener la muesca dentro) o al mueble del hueco
@@ -3352,26 +3355,40 @@ function paredRanurado(res) {
   const e = grosor(), cs = res.costillas.filter(c => c.ok);
   res.listonesV = []; res.listonesMal = []; res.lamasFinas = []; res.listones = []; res.listonesSinClipper = !window.ClipperLib;
   if (!cs.length || !window.ClipperLib) return;
-  let vA = -Infinity, vB = Infinity;
-  cs.forEach(c => { const ints = intervalosV(c.poly, c.caja.x0 + 0.5); if (!ints.length) return; const I = ints.reduce((m, J) => J[1] - J[0] > m[1] - m[0] ? J : m); vA = Math.max(vA, I[0]); vB = Math.min(vB, I[1]); });
-  if (!(vB - vA > 60)) return;
-  const L = alturasListones(vA, vB); if (!L) return;
-  res.listonesV = L;
+  // borde de abajo y de arriba de cada lama (por detrás): el común a todas o, con contorno curvo, el de cada una
+  const intervalo = c => { const ints = intervalosV(c.poly, c.caja.x0 + 0.5); return ints.length ? ints.reduce((m, J) => J[1] - J[0] > m[1] - m[0] ? J : m) : null; };
+  const curvo = contornoActivo(), bordes = new Map();
+  if (curvo) cs.forEach(c => { const I = intervalo(c); if (I) bordes.set(c.i, I); });
+  else {
+    let vA = -Infinity, vB = Infinity;
+    cs.forEach(c => { const I = intervalo(c); if (!I) return; vA = Math.max(vA, I[0]); vB = Math.min(vB, I[1]); });
+    if (!(vB - vA > 60)) return;
+    cs.forEach(c => bordes.set(c.i, [vA, vB]));
+  }
+  // la altura de cada listón en cada lama (sin contorno, la misma en todas)
+  let T = null;
+  cs.forEach(c => { const I = bordes.get(c.i), L = I && alturasListones(I[0], I[1]); if (!L) { c.vL = null; return; } c.vL = L.map(l => l.v); if (!T) T = L; });
+  if (!T) return;
+  const conV = cs.filter(c => c.vL);
+  T.forEach((l, j) => { const vs = conV.map(c => c.vL[j]); l.vmin = Math.min(...vs); l.vmax = Math.max(...vs); l.v = vs.reduce((a, b) => a + b, 0) / vs.length; l.curvo = curvo && l.vmax - l.vmin > 0.5; });
+  res.listonesV = T; const L = T;
   cs.forEach(c => {
     const b = c.caja, x0 = b.x0;
+    if (!c.vL) { res.listonesMal.push(c.i); return; }
+    const V = c.vL;
     if (b.w < e + 15) res.lamasFinas.push(c.i);
     const cuerpo = [[x0 + e, b.y0 - 10], [b.x1 + 10, b.y0 - 10], [b.x1 + 10, b.y1 + 10], [x0 + e, b.y1 + 10]];
-    const espigas = L.map(l => [[x0 - 1, l.v - l.hE / 2], [x0 + e + 0.5, l.v - l.hE / 2], [x0 + e + 0.5, l.v + l.hE / 2], [x0 - 1, l.v + l.hE / 2]]);
+    const espigas = L.map((l, j) => [[x0 - 1, V[j] - l.hE / 2], [x0 + e + 0.5, V[j] - l.hE / 2], [x0 + e + 0.5, V[j] + l.hE / 2], [x0 - 1, V[j] + l.hE / 2]]);
     const trozos = [cuerpo, ...espigas].flatMap(r => booleana(c.base, [r], 'interseccion').map(q => q.poly));
     const U = booleana(trozos, [], 'union');
     if (!U.length) { res.listonesMal.push(c.i); return; }
     if (U.length > 1) res.lamasFinas.push(c.i);
     const poly = U[0].poly;
     // ¿sale entera cada espiga? (llega a la pared en todo su alto)
-    L.forEach(l => { const I = intervalosV(poly, x0 + 0.3).find(J => J[0] <= l.v - l.hE / 2 + 0.5 && J[1] >= l.v + l.hE / 2 - 0.5); if (!I) res.listonesMal.push(c.i); });
+    L.forEach((l, j) => { const I = intervalosV(poly, x0 + 0.3).find(J => J[0] <= V[j] - l.hE / 2 + 0.5 && J[1] >= V[j] + l.hE / 2 - 0.5); if (!I) res.listonesMal.push(c.i); });
     // esquinas interiores donde la espiga nace de la lama (hueso de perro)
     const esq = [];
-    L.forEach(l => [l.v - l.hE / 2, l.v + l.hE / 2].forEach(v => { const p = poly.find(q => Math.abs(q[0] - (x0 + e)) < 0.02 && Math.abs(q[1] - v) < 0.02); if (p) esq.push(p); }));
+    L.forEach((l, j) => [V[j] - l.hE / 2, V[j] + l.hE / 2].forEach(v => { const p = poly.find(q => Math.abs(q[0] - (x0 + e)) < 0.02 && Math.abs(q[1] - v) < 0.02); if (p) esq.push(p); }));
     poly.esq = esq;
     c.base = c.poly = poly; c.caja = cajaDe(poly); c.area = areaFirmada(poly); c.espigas = L.length;
   });
@@ -3386,7 +3403,7 @@ function construirListones(res) {
   const xs = cs.map(c => c.x).sort((p, q) => p - q), vuelo = Math.max(0, Rn.vuelo);
   const xA = Math.min(...res.costillas.filter(c => c.ok).map(c => c.x)) - e / 2 - vuelo, xB = Math.max(...res.costillas.filter(c => c.ok).map(c => c.x)) + e / 2 + vuelo;
   // tramos: los que dejan los huecos y los módulos (como los rastreles)
-  const Ls = res.listonesV.map(l => ({ j: l.j, v: l.v, tramos: usaHuecos() ? tramosRastrel(l.v, l.a, xA, xB) : [[xA, xB]] }));
+  const Ls = res.listonesV.map(l => ({ j: l.j, v: l.v, tramos: usaHuecos() ? tramosRastrel((l.vmin + l.vmax) / 2, l.vmax - l.vmin + l.a, xA, xB) : [[xA, xB]] }));
   const rast = res.rastreles; res.rastreles = Ls; cortarRastrelesModulos(res); res.rastreles = rast;
   // y los que son más largos que el tablero, entre dos lamas
   const LM = Math.max(300, Rn.largoMax || 2400);
@@ -3402,6 +3419,9 @@ function construirListones(res) {
   };
   Ls.forEach(ll => {
     const l = res.listonesV[ll.j], hS = l.hE + Math.max(0, Rn.holgura);
+    // altura del centro del listón en x: la de cada lama y, entre ellas, en línea recta (fuera, la de la lama del extremo)
+    const P0 = cs.filter(c => c.vL).map(c => [c.x, c.vL[l.j]]).sort((p, q) => p[0] - q[0]);
+    const vAt = x => { if (!P0.length) return l.v; if (x <= P0[0][0]) return P0[0][1]; for (let k = 1; k < P0.length; k++) if (x <= P0[k][0]) { const [xa, va] = P0[k - 1], [xb, vb] = P0[k]; return va + (vb - va) * (x - xa) / (xb - xa || 1); } return P0[P0.length - 1][1]; };
     const ts = ll.tramos.flatMap(t => { const r = partir(t); if (r.length > 1) res.listonesPartidos++; return r; }).filter(([p, q]) => q - p > 20);
     ts.forEach(([a0, b0], t) => {
       const xsT = xs.filter(x => x - e / 2 > a0 + 2 && x + e / 2 < b0 - 2);
@@ -3409,9 +3429,13 @@ function construirListones(res) {
       const pz = {
         i: 0, k: res.listones.length, z: true, liston: true, pos: l.pos, etq, nombre: 'Listón ' + etq, v: l.v, u: e / 2, x: l.v, a: l.a, hE: l.hE, a0, b0, ok: true,
         agujeros: [], ranuras: [], nVar: 0, huecos: [], ranurasX: xsT,
-        generar: () => [[a0, l.v - l.a / 2], [b0, l.v - l.a / 2], [b0, l.v + l.a / 2], [a0, l.v + l.a / 2]],
+        vAt, curvo: l.curvo,
+        // contorno: recto o, con contorno curvo, siguiendo la altura de las lamas
+        generar: () => { if (!l.curvo) return [[a0, l.v - l.a / 2], [b0, l.v - l.a / 2], [b0, l.v + l.a / 2], [a0, l.v + l.a / 2]];
+          const xsP = [a0, ...P0.map(p => p[0]).filter(x => x > a0 + 0.5 && x < b0 - 0.5), b0];
+          return [...xsP.map(x => [x, vAt(x) - l.a / 2]), ...xsP.slice().reverse().map(x => [x, vAt(x) + l.a / 2])]; },
         // ranura de cada lama, a derechas (es un hueco): w = grosor de la lama más la holgura
-        generarInt: w => xsT.map(x => [[x - w / 2, l.v - hS / 2], [x - w / 2, l.v + hS / 2], [x + w / 2, l.v + hS / 2], [x + w / 2, l.v - hS / 2]]),
+        generarInt: w => xsT.map(x => { const v = vAt(x); return [[x - w / 2, v - hS / 2], [x - w / 2, v + hS / 2], [x + w / 2, v + hS / 2], [x + w / 2, v - hS / 2]]; }),
       };
       pz.base = pz.poly = pz.generar(); pz.int = pz.generarInt(e + Math.max(0, Rn.holgura)); pz.caja = cajaDe(pz.poly);
       pz.area = areaFirmada(pz.poly) - pz.int.reduce((s, h) => s + Math.abs(areaFirmada(h)), 0);
@@ -3428,6 +3452,73 @@ function avisosRanurado(res, add) {
   if (res.lamasFinas.length) add('atencion', `Lamas muy poco profundas: detrás pierden ${fmt(e, 1)} mm (lo que ocupa el listón) y quedan finas o en trozos: ${cst(res.lamasFinas)}. Sube el fondo del panel.`, res.lamasFinas[0]);
   if (res.listonesPartidos) add('info', `Los listones de más de ${fmt(Rn.largoMax)} mm se parten entre dos lamas (tramos a, b…): cada tramo se atornilla a la pared por separado.`);
   if (partirActivo()) add('info', 'Lamas partidas: cada trozo de lama solo se sujeta si tiene al menos una espiga; pon listones intermedios cerca de las juntas.');
+}
+/* ===================== PARED: CONTORNO CURVO (borde de arriba y de abajo) =====================
+   En lugar de llenar toda la pared de arriba abajo, el panel se recorta por dos curvas suaves: la de abajo y la
+   de arriba. Pueden ser «libres» (cada una con sus puntos) o «paralelas» (la de arriba es la de abajo subida un
+   alto fijo, como una banda que serpentea).
+   - Los puntos de las curvas se guardan en proporción (0 a 1) del largo del panel y del alto de las lamas, así
+     que siguen valiendo si cambias las medidas del panel; el alto de la banda (paralelas) va en mm.
+     (Con lamas horizontales, «abajo» es la izquierda y «arriba» la derecha.)
+   - Pasan por sus puntos con una curva de Hermite (tangentes de Catmull-Rom): sin esquinas.
+   - Cada lama se recorta por las dos curvas a la altura de su centro; las que se quedan sin alto desaparecen.
+   - Con listones ranurados, cada listón sigue su curva (se corta con la CNC con esa forma). */
+const CONTORNO_DEF = { activo: false, modo: 'libres', banda: 0, inf: null, sup: null };
+const contornoActivo = () => !!P && P.tipo === 'pared' && !!P.pared && !!P.pared.contorno && !!P.pared.contorno.activo && !figuraActiva();
+// medidas de la lama: largo del panel (posiciones de las lamas) y alto de la lama
+function dimsContorno() { const [W, H] = medidasPanel(); return lamasH() ? [P.largo, W] : [P.largo, H]; }
+function contornoP() {
+  const Pa = P.pared; if (!Pa.contorno) Pa.contorno = {};
+  const C = Pa.contorno; Object.keys(CONTORNO_DEF).forEach(k => { if (C[k] === undefined) C[k] = CONTORNO_DEF[k]; });
+  if (!Array.isArray(C.inf) || C.inf.length < 2 || !Array.isArray(C.sup) || C.sup.length < 2) curvasContornoDefecto(C);
+  return C;
+}
+// unas curvas de partida con aire orgánico (abajo sube y baja; arriba, al revés)
+function curvasContornoDefecto(C) {
+  C.inf = [[0, .18], [.33, .04], [.68, .2], [1, .06]];
+  C.sup = [[0, .8], [.3, .97], [.64, .82], [1, .95]];
+  C.banda = Math.round(dimsContorno()[1] * .65 / 5) * 5;
+}
+// puntos en mm (posición, altura) y de mm a proporción
+const ptsMM = pts => { const [L, H] = dimsContorno(); return pts.map(p => [p[0] * L, p[1] * H]); };
+const aProp = (x, v) => { const [L, H] = dimsContorno(); return [L ? x / L : 0, H ? v / H : 0]; };
+// curva suave que pasa por los puntos (ordenados por la posición)
+function evalCurva(pts, x) {
+  const p = pts.slice().sort((a, b) => a[0] - b[0]), n = p.length;
+  if (!n) return 0; if (n === 1 || x <= p[0][0]) return p[0][1]; if (x >= p[n - 1][0]) return p[n - 1][1];
+  let k = 0; while (k < n - 2 && x > p[k + 1][0]) k++;
+  const m = j => j === 0 ? (p[1][1] - p[0][1]) / (p[1][0] - p[0][0] || 1) : j === n - 1 ? (p[n - 1][1] - p[n - 2][1]) / (p[n - 1][0] - p[n - 2][0] || 1) : (p[j + 1][1] - p[j - 1][1]) / (p[j + 1][0] - p[j - 1][0] || 1);
+  const x0 = p[k][0], x1 = p[k + 1][0], h = x1 - x0 || 1, t = (x - x0) / h, t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * p[k][1] + (t3 - 2 * t2 + t) * h * m(k) + (-2 * t3 + 3 * t2) * p[k + 1][1] + (t3 - t2) * h * m(k + 1);
+}
+const curvaInf = x => evalCurva(ptsMM(contornoP().inf), x);
+const curvaSup = x => { const C = contornoP(); return C.modo === 'paralelas' ? evalCurva(ptsMM(C.inf), x) + C.banda : evalCurva(ptsMM(C.sup), x); };
+// puntos en mm de cada curva (en paralelas, los de arriba son los de abajo subidos la banda)
+const puntosInf = () => ptsMM(contornoP().inf);
+const puntosSup = () => { const C = contornoP(); return C.modo === 'paralelas' ? ptsMM(C.inf).map(p => [p[0], p[1] + C.banda]) : ptsMM(C.sup); };
+
+// recorta cada lama por las dos curvas (a la altura de su centro)
+function recortarContorno(res) {
+  if (!window.ClipperLib) { res.contornoSinClipper = true; return; }
+  res.contornoFuera = [];
+  res.costillas.forEach(c => {
+    if (!c.ok) return;
+    const a = curvaInf(c.x), b = curvaSup(c.x), y0 = Math.min(a, b), y1 = Math.max(a, b), k = c.caja;
+    c.xContorno = c.x;
+    if (y1 - y0 < 30) { c.ok = false; c.poly = []; c.base = []; c.fueraContorno = true; res.contornoFuera.push(c.i); return; }
+    const U = booleana(c.poly, [[[k.x0 - 10, y0], [k.x1 + 10, y0], [k.x1 + 10, y1], [k.x0 - 10, y1]]], 'interseccion');
+    if (!U.length) { c.ok = false; c.poly = []; c.base = []; c.fueraContorno = true; res.contornoFuera.push(c.i); return; }
+    const poly = U.reduce((m, q) => Math.abs(areaFirmada(q.poly)) > Math.abs(areaFirmada(m.poly)) ? q : m).poly;
+    c.poly = c.base = poly; c.caja = cajaDe(poly); c.area = areaFirmada(poly);
+  });
+}
+function avisosContorno(res, add) {
+  if (res.contornoSinClipper) { add('error', 'Falta la librería de recortes (ClipperLib): no se puede recortar el contorno.'); return; }
+  const [, H] = dimsContorno();
+  if ((res.contornoFuera || []).length) add('info', `Contorno: ${res.contornoFuera.length} lama${res.contornoFuera.length > 1 ? 's quedan' : ' queda'} sin alto entre las dos curvas y no se ${res.contornoFuera.length > 1 ? 'cortan' : 'corta'} (${cst(res.contornoFuera)}).`);
+  const fuera = [...puntosInf(), ...puntosSup()].some(p => p[1] < -0.5 || p[1] > H + 0.5);
+  if (fuera) add('atencion', `Contorno: alguna curva sale del alto de las lamas (0 a ${fmt(H)} mm): por ahí el panel queda recto.`);
+  if (!montajeRanurado()) add('info', 'Contorno curvo con rastreles: los rastreles van rectos y solo donde llegan todas las lamas. Con «Listones ranurados», cada listón sigue su curva.');
 }
 
 /* ===================== PLANTILLAS PARAMÉTRICAS =====================
@@ -4437,6 +4528,7 @@ function dibujarPerfilRelieve(ctx, V) {
 }
 function ayudaPerfil() {
   if (P && esApilado() && !UI.vistaHuecos) return '<span><kbd>Clic</kbd> elegir la capa</span><span><kbd>Rueda</kbd> acercar</span><span>Las llaves se mueven en <b>▦ Huecos</b></span>';
+  if (UI.vistaHuecos && contornoActivo()) return '<span><kbd>Arrastrar ●</kbd> mover un punto del contorno</span><span><kbd>Doble clic</kbd> en una curva: punto nuevo</span><span><kbd>Clic dcho.</kbd> quitar el punto</span><span><kbd>Mayús</kbd> sin rejilla</span>';
   if (UI.vistaHuecos) return '<span><kbd>Arrastrar</kbd> mover el hueco · asas: estirar</span><span><kbd>Doble clic</kbd> vértice nuevo (libre)</span><span><kbd>↻</kbd> girar</span><span><kbd>Clic dcho.</kbd> quitar vértice</span><span><kbd>Supr</kbd> borrar el hueco</span><span><kbd>Mayús</kbd> sin rejilla</span>';
   return '<span><kbd>Doble clic</kbd> línea: punto nuevo · punto: esquina</span><span><kbd>Clic dcho.</kbd> borrar</span><span><kbd>Mayús</kbd> sin rejilla</span>';
 }
@@ -4517,8 +4609,11 @@ function refrescarCostilla() {
 function dibujarListonesPerfil(ctx, V) {
   if (!montajeRanurado() || !R.listonesV) return;
   const e = grosor(), sel = piezaSel(), hol = ranuradoP().holgura;
-  R.listonesV.forEach(l => {
-    const [a, y] = V.aPantalla(0, l.v + l.a / 2), [b] = V.aPantalla(e, 0), elegido = sel && sel.liston && sel.v === l.v;
+  // con contorno curvo, cada lama tiene los listones a su altura: los de la lama elegida (o la del medio)
+  const lama = sel && sel.vL ? sel : sel && sel.padre && sel.padre.vL ? sel.padre : (() => { const cs = R.costillas.filter(c => c.ok && c.vL); return cs[Math.floor(cs.length / 2)]; })();
+  R.listonesV.forEach(l0 => {
+    const l = Object.assign({}, l0, { v: lama && lama.vL ? lama.vL[l0.j] : l0.v });
+    const [a, y] = V.aPantalla(0, l.v + l.a / 2), [b] = V.aPantalla(e, 0), elegido = sel && sel.liston && sel.v === l0.v;
     ctx.fillStyle = elegido ? conAlfa(cssVar('--acento'), .45) : 'rgba(205,179,138,.6)'; ctx.fillRect(a, y, b - a, l.a * V.sc);
     const [, yr] = V.aPantalla(0, l.v + (l.hE + hol) / 2); ctx.fillStyle = 'rgba(90,70,40,.35)'; ctx.fillRect(a, yr, b - a, (l.hE + hol) * V.sc);
     ctx.fillStyle = '#7a5c34'; ctx.font = '11px system-ui'; ctx.textAlign = 'right'; ctx.fillText('L' + (l.j + 1), a - 4, y + l.a * V.sc / 2 + 4); ctx.textAlign = 'left';
@@ -4552,16 +4647,14 @@ function dibujarHuecos(ctx, V) {
     }));
     // listones ranurados (detrás), cada tramo
     ctx.fillStyle = 'rgba(160,120,70,.35)';
-    (R.listones || []).forEach(l => {
-      const rc = hor ? [l.v - l.a / 2, l.a0, l.a, l.b0 - l.a0] : [l.a0, l.v - l.a / 2, l.b0 - l.a0, l.a];
-      const [x0, y0] = V.aPantalla(rc[0], rc[1] + rc[3]); ctx.fillRect(x0, y0, rc[2] * V.sc, rc[3] * V.sc);
-    });
+    (R.listones || []).forEach(l => { ctx.beginPath(); l.poly.forEach((p, i) => { const [x, y] = V.aPantalla(...(hor ? [p[1], p[0]] : p)); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); ctx.fill(); });
     // lamas vistas de frente (cada trozo)
     ctx.fillStyle = colorCostilla(.55); ctx.strokeStyle = colorCostilla(.9); ctx.lineWidth = 1;
     [...R.costillas.filter(c => c.ok), ...(R.trozos || []).filter(t => t.ok)].forEach(q => {
       const rc = hor ? [q.caja.y0, q.x - e / 2, q.caja.y1 - q.caja.y0, e] : [q.x - e / 2, q.caja.y0, e, q.caja.y1 - q.caja.y0];
       const [x0, y0] = V.aPantalla(rc[0], rc[1] + rc[3]); ctx.fillRect(x0, y0, Math.max(1, rc[2] * V.sc), rc[3] * V.sc);
     });
+    if (contornoActivo()) dibujarContorno(ctx, V);
     // módulos: raya discontinua entre uno y otro
     if ((R.modulosPared || []).length > 1) {
       let v0 = Infinity, v1 = -Infinity; [...R.costillas.filter(c => c.ok), ...(R.trozos || []).filter(t => t.ok)].forEach(c => { v0 = Math.min(v0, c.caja.y0); v1 = Math.max(v1, c.caja.y1); });
@@ -4622,6 +4715,33 @@ function dibujarHuecos(ctx, V) {
   ctx.fillStyle = acento; ctx.font = '600 12px system-ui';
   ctx.fillText(fr ? 'Huecos · frente del panel' : P.tipo === 'apilado' ? `Llaves y huecos · planta vista desde arriba (el frente, abajo) · capa ${(piezaSel() || {}).etq || ''} en color` : 'Huecos · perfil (cada hueco es un túnel de «desde» a «hasta»)', 8, V.h - 26);
 }
+// contorno curvo de la pared: las dos curvas y sus puntos (en la vista de frente)
+const aFrente = p => lamasH() ? [p[1], p[0]] : p;
+function dibujarContorno(ctx, V) {
+  const [L] = dimsContorno(), C = contornoP(), verde = '#23845a', n = 240;
+  ctx.save(); ctx.lineWidth = 2; ctx.strokeStyle = verde;
+  [[curvaInf, false], [curvaSup, C.modo === 'paralelas']].forEach(([f, disc]) => {
+    ctx.setLineDash(disc ? [7, 5] : []); ctx.beginPath();
+    for (let k = 0; k <= n; k++) { const x = L * k / n, [px, py] = V.aPantalla(...aFrente([x, f(x)])); k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+    ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  [['inf', puntosInf()], ['sup', puntosSup()]].forEach(([cu, pts]) => pts.forEach((p, i) => {
+    const [px, py] = V.aPantalla(...aFrente(p)), act = HU.arr && HU.arr.tipo === 'ct' && HU.arr.q.cu === cu && HU.arr.q.i === i;
+    ctx.beginPath(); ctx.arc(px, py, act ? 7 : 5.5, 0, PI2); ctx.fillStyle = act ? verde : cssVar('--vista'); ctx.fill(); ctx.stroke();
+  }));
+  const lab = (f, t, dy) => { const [px, py] = V.aPantalla(...aFrente([L * 0.02, f(L * 0.02)])); ctx.fillStyle = verde; ctx.font = '600 11.5px system-ui'; ctx.fillText(t, px + 4, py + dy); };
+  lab(curvaInf, lamasH() ? 'contorno izquierdo' : 'contorno de abajo', lamasH() ? -6 : 16); lab(curvaSup, lamasH() ? 'contorno derecho' : 'contorno de arriba', lamasH() ? -6 : -8);
+  ctx.restore();
+}
+// punto del contorno bajo el ratón: { cu: 'inf' | 'sup', i }
+function cercaContorno(mx, my) {
+  if (!contornoActivo() || !VH) return null;
+  for (const [cu, pts] of [['sup', puntosSup()], ['inf', puntosInf()]]) for (let i = 0; i < pts.length; i++) { const [x, y] = VH.aPantalla(...aFrente(pts[i])); if (Math.hypot(x - mx, y - my) < 9) return { cu, i }; }
+  return null;
+}
+// en paralelas, los puntos de arriba son los de abajo: se mueven y se quitan juntos
+const curvaEditable = cu => { const C = contornoP(); return cu === 'sup' && C.modo !== 'paralelas' ? C.sup : C.inf; };
 function asasHueco(h) {
   const g = giraHueco(h), c = centroHueco(h), R2 = p => g ? rotarPunto(p, c, g) : p;
   // asa de girar: encima del hueco (no en los huecos con mueble, que no giran)
@@ -4658,6 +4778,12 @@ function iniciarHuecos() {
     const r = c.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top, [u, v] = VH.aMundo(mx, my);
     c.setPointerCapture(ev.pointerId);
     if (ev.button === 1) { HU.arr = { tipo: 'pan', x: mx, y: my, ox: VH.ox, oy: VH.oy }; return; }
+    const ct = cercaContorno(mx, my);
+    if (ct) {
+      const pts = curvaEditable(ct.cu);
+      if (ev.button === 2) { if (ct.i > 0 && ct.i < pts.length - 1 && pts.length > 2) { pts.splice(ct.i, 1); cambio('Punto del contorno quitado'); } return; }
+      HU.arr = { tipo: 'ct', q: ct, movido: false }; VH.pintar(); return;
+    }
     const a = cerca(mx, my), h = huecoSel();
     if (ev.button === 2) { if (a && a.vert && h.pts.length > 3) { h.pts.splice(a.i, 1); cambio('Vértice quitado'); } return; }
     if (a) { HU.arr = { tipo: a.rot ? 'rot' : a.vert ? 'vert' : 'asa', a, x0: u, y0: v, orig: JSON.parse(JSON.stringify(h)), movido: false }; return; }
@@ -4668,8 +4794,18 @@ function iniciarHuecos() {
   c.addEventListener('pointermove', ev => {
     const r = c.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top, [u, v] = VH.aMundo(mx, my);
     $('#piePerfil').innerHTML = `<span>${P.tipo === 'pared' ? 'X' : 'u'} ${fmt(u)} · ${P.tipo === 'pared' ? 'Y' : 'v'} ${fmt(v)} mm</span>` + ayudaPerfil();
-    const A = HU.arr; if (!A) { c.style.cursor = cerca(mx, my) ? 'pointer' : 'default'; return; }
+    const A = HU.arr; if (!A) { c.style.cursor = cerca(mx, my) || cercaContorno(mx, my) ? 'pointer' : 'default'; return; }
     if (A.tipo === 'pan') { VH.ox = A.ox + mx - A.x; VH.oy = A.oy + my - A.y; VH.pintar(); return; }
+    if (A.tipo === 'ct') {   // punto del contorno: los de los extremos solo suben y bajan; los demás, entre sus vecinos
+      const C = contornoP(), pts = curvaEditable(A.q.cu), [L, H] = dimsContorno(), i = A.q.i, n = pts.length;
+      let [x, w] = lamasH() ? [v, u] : [u, v];
+      if (A.q.cu === 'sup' && C.modo === 'paralelas') w -= C.banda;
+      x = i === 0 ? 0 : i === n - 1 ? L : clamp(snapH(x, ev), pts[i - 1][0] * L + 10, pts[i + 1][0] * L - 10);
+      w = clamp(snapH(w, ev), 0, H);
+      pts[i] = aProp(x, w); A.movido = true;
+      $('#piePerfil').innerHTML = `<span>${A.q.cu === 'inf' ? 'Contorno de abajo' : 'Contorno de arriba'} · punto ${i + 1}: ${fmt(x)} · ${fmt(A.q.cu === 'sup' && C.modo === 'paralelas' ? w + C.banda : w)} mm</span>` + ayudaPerfil();
+      VH.pintar(); return;
+    }
     const h = huecoSel(), O = A.orig, du = u - A.x0, dv = v - A.y0; if (!h) return;
     if (Math.abs(du) + Math.abs(dv) > 0.5) A.movido = true;
     if (A.tipo === 'mover') {
@@ -4701,9 +4837,20 @@ function iniciarHuecos() {
     }
     ponerCamposHueco(); VH.pintar();
   });
-  const fin = () => { const A = HU.arr; HU.arr = null; if (A && A.movido && A.tipo !== 'pan') cambio(A.tipo === 'mover' ? 'Hueco movido' : 'Hueco cambiado de tamaño'); };
+  const fin = () => { const A = HU.arr; HU.arr = null; if (A && A.movido && A.tipo !== 'pan') cambio(A.tipo === 'ct' ? 'Contorno cambiado' : A.tipo === 'mover' ? 'Hueco movido' : 'Hueco cambiado de tamaño'); else if (A && A.tipo === 'ct') VH.pintar(); };
   c.addEventListener('pointerup', fin); c.addEventListener('pointercancel', fin);
   c.addEventListener('dblclick', ev => {
+    // doble clic sobre una curva del contorno: un punto más
+    if (contornoActivo()) {
+      const r = c.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top, [u, v] = VH.aMundo(mx, my), [x] = lamasH() ? [v, u] : [u, v], [L, H] = dimsContorno();
+      if (x > 5 && x < L - 5) for (const [cu, f] of [['inf', curvaInf], ['sup', curvaSup]]) {
+        const [px, py] = VH.aPantalla(...aFrente([x, f(x)]));
+        if (Math.hypot(px - mx, py - my) < 12) {
+          const C = contornoP(), pts = curvaEditable(cu), w = clamp(cu === 'sup' && C.modo === 'paralelas' ? f(x) - C.banda : f(x), 0, H), k = pts.findIndex(p => p[0] * L > x);
+          pts.splice(k < 0 ? pts.length - 1 : k, 0, aProp(x, w)); cambio('Punto del contorno añadido'); return;
+        }
+      }
+    }
     const h = huecoSel(); if (!h || h.forma !== 'libre') return;
     const r = c.getBoundingClientRect(), [u, v] = VH.aMundo(ev.clientX - r.left, ev.clientY - r.top);
     let mej = -1, md = Infinity; h.pts.forEach((p, i) => { const q = h.pts[(i + 1) % h.pts.length], d = distSeg(u, v, p, q); if (d < md) { md = d; mej = i; } });
@@ -5659,6 +5806,12 @@ function iniciarPanel() {
     if (relieveActivo() && Rl().fondo < grosor() + (P.pared.montaje === 'ranurado' ? 15 : P.pared.grueso - grosor() + 15)) Rl().fondo = P.pared.montaje === 'ranurado' ? grosor() + 15 : P.pared.grueso + 15;
     ponerMontaje(); cambio(P.pared.montaje === 'ranurado' ? 'Listones ranurados' : 'Rastreles');
   });
+  // contorno curvo de la pared
+  enlazar('#ctActivo', () => { const C = contornoP(); C.activo = $('#ctActivo').checked; ponerContorno(); cambio(C.activo ? 'Contorno curvo' : 'Pared entera'); if (C.activo && !UI.vistaHuecos) verHuecos(true); else if (UI.vistaHuecos) encuadrarHuecos(); });
+  enlazar('#ctModo', () => { const C = contornoP(); C.modo = $('#ctModo').value; if (C.modo === 'paralelas' && !(C.banda > 0)) C.banda = Math.round(dimsContorno()[1] * .65 / 5) * 5; ponerContorno(); cambio(C.modo === 'paralelas' ? 'Curvas paralelas' : 'Curvas libres'); });
+  enlazar('#ctBanda', () => { contornoP().banda = Math.max(40, +$('#ctBanda').value || 40); cambio(); });
+  $('#ctEditar').onclick = () => { if (!UI.vistaHuecos) verHuecos(true); else encuadrarHuecos(); };
+  $('#ctReset').onclick = () => { curvasContornoDefecto(contornoP()); ponerContorno(); cambio('Curvas de partida'); };
   const rn = (id, k, f) => enlazar(id, () => { ranuradoP()[k] = f(+$(id).value); $('#filaRnAInt').classList.toggle('oculto', !ranuradoP().intermedios); cambio(); });
   rn('#rnInf', 'anchoInf', v => Math.max(20, v || 150)); rn('#rnSup', 'anchoSup', v => Math.max(20, v || 60));
   rn('#rnInt', 'intermedios', v => clamp(Math.round(v || 0), 0, 8)); rn('#rnAInt', 'anchoInt', v => Math.max(20, v || 60));
@@ -6033,7 +6186,13 @@ function dialogoPiezaDXF() {
 }
 
 // pared: campos del montaje elegido (rastreles o listones ranurados)
+function ponerContorno() {
+  const C = P.pared.contorno || CONTORNO_DEF;
+  $('#ctActivo').checked = !!C.activo; $('#ctModo').value = C.modo === 'paralelas' ? 'paralelas' : 'libres'; $('#ctBanda').value = C.banda;
+  $('#ctCampos').classList.toggle('oculto', !C.activo); $('#filaCtBanda').classList.toggle('oculto', C.modo !== 'paralelas');
+}
 function ponerMontaje() {
+  ponerContorno();
   const ran = P.pared.montaje === 'ranurado', Rn = ranuradoP();
   $('#paMontaje').value = ran ? 'ranurado' : 'rastreles';
   $('#paRanCampos').classList.toggle('oculto', !ran); $('#paRastCampos').classList.toggle('oculto', ran);
@@ -7100,11 +7259,7 @@ function hojaPared(D, cabecera, tabla, o) {
     if (hor) D.rect(PX(a[0] - Pa.alto / 2), PY(Math.max(a[1], b[1])), Pa.alto * s, Math.abs(b[1] - a[1]) * s, 'f');
     else D.rect(PX(Math.min(a[0], b[0])), PY(r.v + Pa.alto / 2), Math.abs(b[0] - a[0]) * s, Pa.alto * s, 'f');
   }));
-  (R.listones || []).forEach(l => {
-    const a = puntoMarco(marcoEn(l.a0), 0, l.v), b = puntoMarco(marcoEn(l.b0), 0, l.v);
-    if (hor) D.rect(PX(a[0] - l.a / 2), PY(Math.max(a[1], b[1])), l.a * s, Math.abs(b[1] - a[1]) * s, 'f');
-    else D.rect(PX(Math.min(a[0], b[0])), PY(l.v + l.a / 2), Math.abs(b[0] - a[0]) * s, l.a * s, 'f');
-  });
+  (R.listones || []).forEach(l => D.poli(l.poly.map(p => { const q = puntoMarco(marcoEn(p[0]), 0, p[1]); return [PX(q[0]), PY(q[1])]; }), true, 'f'));
   D.relleno([226, 205, 172]).trazo(madera).grosor(0.15);
   rs.forEach(r => D.rect(PX(r[0]), PY(r[3]), Math.max(0.3, (r[2] - r[0]) * s), Math.max(0.3, (r[3] - r[1]) * s), 'b'));
   // módulos: una raya discontinua entre uno y otro, y su nombre con su medida
@@ -7128,7 +7283,7 @@ function hojaPared(D, cabecera, tabla, o) {
   cs.forEach((c, i) => { if (i % paso === 0 || i === cs.length - 1) { const r = rs[i]; if (hor) D.texto(PX(r[0]) - 2, PY((r[1] + r[3]) / 2) + 1.2, String(c.i + 1), { pt: 6.5, al: 'r', col: azul }); else D.texto(PX((r[0] + r[2]) / 2), PY(r[3]) - 1.5, String(c.i + 1), { pt: 6.5, al: 'c', col: azul }); } });
   const nomM = montajeRanurado() ? 'Listones ranurados' : 'Rastreles';
   const filas = [{ titulo: hor ? nomM + ' (posición de su centro desde la izquierda)' : nomM + ' (altura de su centro desde abajo)' }];
-  if (montajeRanurado()) (R.listonesV || []).forEach(l => { const ts = R.listones.filter(q => q.v === l.v); filas.push([`Listón L${l.j + 1} (${l.pos})`, `a ${fmt(l.v * k)} mm · ancho ${fmt(l.a * k)} mm · espiga ${fmt(l.hE * k)} mm · ` + (ts.length > 1 ? `${ts.length} trozos: ${ts.map(q => fmt((q.b0 - q.a0) * k)).join(' + ')} mm` : `largo ${fmt(ts.length ? (ts[0].b0 - ts[0].a0) * k : 0)} mm`)]); });
+  if (montajeRanurado()) (R.listonesV || []).forEach(l => { const ts = R.listones.filter(q => q.v === l.v); filas.push([`Listón L${l.j + 1} (${l.pos})`, `${l.curvo ? `sigue el contorno: de ${fmt(l.vmin * k)} a ${fmt(l.vmax * k)} mm` : `a ${fmt(l.v * k)} mm`} · ancho ${fmt(l.a * k)} mm · espiga ${fmt(l.hE * k)} mm · ` + (ts.length > 1 ? `${ts.length} trozos: ${ts.map(q => fmt((q.b0 - q.a0) * k)).join(' + ')} mm` : `largo ${fmt(ts.length ? (ts[0].b0 - ts[0].a0) * k : 0)} mm`)]); });
   R.rastreles.forEach(r => { const ts = (r.tramos || []).map(([a, b]) => fmt((b - a) * k)); filas.push([`Rastrel ${r.j + 1}`, `a ${fmt(r.v * k)} mm · ${fmt(Pa.alto * k, 1)} × ${fmt(Pa.grueso * k, 1)} mm · ` + (ts.length > 1 ? `${ts.length} trozos: ${ts.join(' + ')} mm` : `${ts[0] || fmt(cm.rastrel)} mm`)]); });
   if ((R.modulosPared || []).length > 1) filas.push([`${R.modulosPared.length} módulos ${hor ? 'a lo alto' : 'a lo ancho'}`, R.modulosPared.map((m, j) => `M${j + 1}: lamas ${m.desde + 1}–${m.hasta + 1}, ${fmt(m.ancho * k)} mm`).join(' · ')]);
   filas.push(['Separación entre lamas', `${fmt(cm.sep, 1)} mm entre centros (hueco ${fmt(Math.max(0, cm.hueco), 1)} mm${huecoModulos() && (R.modulosPared || []).length > 1 ? `; entre módulos, ${fmt((Math.max(0, cm.hueco / k) + huecoModulos()) * k, 1)} mm` : ''})`]);
@@ -8543,7 +8698,7 @@ function iniciar() {
   requestAnimationFrame(() => { ajustar3D(); VP.ajustar(); VC.ajustar(); cargarProyecto(P, true); });
 }
 // para las pruebas automáticas
-window.MadeRebanadas = { get P() { return P; }, get R() { return R; }, get G() { return G; }, calcular: () => { const t = performance.now(); R = calcular(); return performance.now() - t; }, autoVar: () => autoVarillas(P.varillas.autoN), construir3D: () => { const t = performance.now(); construir3D(); return performance.now() - t; }, cargar: o => cargarProyecto(validarProyecto(o)), dxf: () => dxf(), svg: () => svg(), plano: () => planoPDF(), malla3D: o => piezasMalla3D(o || {}), pieza: i => piezaCalcador([...R.costillas, ...R.otras][i]), geo: i => geoFab([...R.costillas, ...R.otras][i]), camara: t => camara(t), selCostilla: i => selCostilla(i), slugEjemplo: n => slugEjemplo(n), formasTexto: h => formasTexto(h), leerSVG: t => leerSVG(t), leerMalla: (b, n) => leerMalla(b, n), polyVista: i => { const c = [...R.costillas, ...R.otras][i]; return { poly: c.poly, vista: polyVista(c.poly), esq: c.poly.esq || [] }; }, presupuesto: () => calcularPresupuesto(), geoFab: i => geoFab(i < R.n ? R.costillas[i] : R.otras[i - R.n]), ficha: () => fichaPDF(), flexion: () => analisisFlexion(R).map(c => ({ pieza: c.H.nombre, asiento: !!c.asiento, L: c.L, vuelo: c.vuelo, flecha: c.flecha, lim: c.lim, seg: c.seg })), prueba: o => { const g = geoPrueba(o); return { g, dxf: dxfPrueba(g), svg: svgPrueba(g) }; }, ordenMontaje: () => ordenMontaje(), montaje: () => montajeAnimado(), cerradas: o => piezasCerradas(o || { zArriba: true, escala: 1, herrajes: true }),
+window.MadeRebanadas = { get P() { return P; }, get R() { return R; }, get G() { return G; }, calcular: () => { const t = performance.now(); R = calcular(); return performance.now() - t; }, autoVar: () => autoVarillas(P.varillas.autoN), construir3D: () => { const t = performance.now(); construir3D(); return performance.now() - t; }, cargar: o => cargarProyecto(validarProyecto(o)), dxf: () => dxf(), svg: () => svg(), plano: () => planoPDF(), malla3D: o => piezasMalla3D(o || {}), pieza: i => piezaCalcador([...R.costillas, ...R.otras][i]), geo: i => geoFab([...R.costillas, ...R.otras][i]), camara: t => camara(t), selCostilla: i => selCostilla(i), slugEjemplo: n => slugEjemplo(n), formasTexto: h => formasTexto(h), leerSVG: t => leerSVG(t), leerMalla: (b, n) => leerMalla(b, n), polyVista: i => { const c = [...R.costillas, ...R.otras][i]; return { poly: c.poly, vista: polyVista(c.poly), esq: c.poly.esq || [] }; }, presupuesto: () => calcularPresupuesto(), geoFab: i => geoFab(i < R.n ? R.costillas[i] : R.otras[i - R.n]), pantallaFrente: (x, v) => VH.aPantalla(...aFrente([x, v])), puntosContorno: () => contornoActivo() ? { inf: puntosInf(), sup: puntosSup() } : null, ficha: () => fichaPDF(), flexion: () => analisisFlexion(R).map(c => ({ pieza: c.H.nombre, asiento: !!c.asiento, L: c.L, vuelo: c.vuelo, flecha: c.flecha, lim: c.lim, seg: c.seg })), prueba: o => { const g = geoPrueba(o); return { g, dxf: dxfPrueba(g), svg: svgPrueba(g) }; }, ordenMontaje: () => ordenMontaje(), montaje: () => montajeAnimado(), cerradas: o => piezasCerradas(o || { zArriba: true, escala: 1, herrajes: true }),
   leerDXF: t => leerDXF(t), colocar: () => colocarEnTableros(fabActual()), compra: () => listaCompra(), despiece: () => filasDespiece(), csvCortes: () => { let out; const d0 = descargar; descargar = (n, c) => { out = c; }; try { exportarCSVCortes(); } finally { descargar = d0; } return out; }, vetaDe: c => vetaDe(c), ponVeta: (c, v) => ponVeta(c, v),
   pantallaPunto: i => { const k = claveActual().pts[i], r = $('#cPerfil').getBoundingClientRect(), q = VP.aPantalla(k[0], k[1]); return [r.left + q[0], r.top + q[1]]; },
   pantallaHueco: i => { const c = centroHueco(P.huecos[i]), r = $('#cHuecos').getBoundingClientRect(), q = VH.aPantalla(c[0], c[1]); return [r.left + q[0], r.top + q[1]]; },

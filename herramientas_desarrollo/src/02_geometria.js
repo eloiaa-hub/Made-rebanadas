@@ -172,6 +172,8 @@ function calcular() {
     const caja = ok ? cajaDe(poly) : { x0: 0, y0: 0, x1: 0, y1: 0, w: 0, h: 0 };
     res.costillas.push({ i, x, poly: ok ? poly : [], base: ok ? poly : [], ok, caja, area: ok ? areaFirmada(poly) : 0, agujeros: [], nVar: 0, ranuras: [], etq: String(i + 1), nombre: (P.tipo === 'pared' ? 'Lama ' : 'Costilla ') + (i + 1) });
   }
+  // pared con contorno curvo: cada lama se recorta por la curva de abajo y la de arriba
+  if (contornoActivo()) recortarContorno(res);
   // figura: fuera las costillas muy pequeñas de los extremos (puntas de los hombros, orejas…)
   if (figuraActiva() && P.figura.minArea > 0) {
     const amax = Math.max(0, ...res.costillas.map(c => Math.abs(c.area)));

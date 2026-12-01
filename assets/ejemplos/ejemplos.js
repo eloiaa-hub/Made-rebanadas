@@ -91,4 +91,10 @@ window.MADE_EJEMPLOS = [
     params: { alto: 700 }, costillas: { grosor: 20, material: 'porex' }, apilado: { lado: 25, margen: 6 } },
   { nombre: 'Panel ondulado con listones ranurados', plantilla: 'pared_ondas', tipo: 'pared', desc: 'Lamas de abedul de 15 mm con espigas detrás que encajan en dos listones ranurados del mismo tablero (abajo, uno ancho que hace de base). Sin rastreles.',
     params: { fondo: 40 }, costillas: { grosor: 15, separacion: 30, material: 'abedul' }, pared: { montaje: 'ranurado', ranurado: { anchoInf: 150, anchoSup: 70, espiga: 45 } } },
+  { nombre: 'Panel de contorno libre', plantilla: 'pared_ondas', tipo: 'pared', desc: 'El panel no llena la pared: abajo y arriba lo cortan dos curvas distintas. Lamas de abedul con espigas en dos listones ranurados que siguen las curvas.',
+    params: { largo: 2200, alto: 1300, fondo: 40, relieve: 70 }, costillas: { grosor: 15, separacion: 30, material: 'abedul' },
+    pared: { montaje: 'ranurado', ranurado: { anchoInf: 120, anchoSup: 70, espiga: 40 }, contorno: { activo: true, modo: 'libres', inf: [[0, .24], [.28, .04], [.6, .26], [.85, .1], [1, .16]], sup: [[0, .7], [.32, .98], [.66, .78], [1, .96]] } } },
+  { nombre: 'Banda ondulada en la pared', plantilla: 'pared_ondas', tipo: 'pared', desc: 'Una banda de lamas que serpentea por la pared: las curvas de abajo y de arriba son paralelas (450 mm de alto). Listones ranurados curvos.',
+    params: { largo: 2600, alto: 1300, fondo: 40, relieve: 60, ondasX: 2 }, costillas: { grosor: 15, separacion: 30, material: 'abedul' },
+    pared: { montaje: 'ranurado', ranurado: { anchoInf: 110, anchoSup: 70, espiga: 40 }, contorno: { activo: true, modo: 'paralelas', banda: 450, inf: [[0, .42], [.22, .1], [.5, .4], [.78, .12], [1, .35]], sup: [[0, .8], [1, .95]] } } },
 ];

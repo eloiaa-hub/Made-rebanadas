@@ -425,6 +425,7 @@ function dibujarPerfilRelieve(ctx, V) {
 }
 function ayudaPerfil() {
   if (P && esApilado() && !UI.vistaHuecos) return '<span><kbd>Clic</kbd> elegir la capa</span><span><kbd>Rueda</kbd> acercar</span><span>Las llaves se mueven en <b>▦ Huecos</b></span>';
+  if (UI.vistaHuecos && contornoActivo()) return '<span><kbd>Arrastrar ●</kbd> mover un punto del contorno</span><span><kbd>Doble clic</kbd> en una curva: punto nuevo</span><span><kbd>Clic dcho.</kbd> quitar el punto</span><span><kbd>Mayús</kbd> sin rejilla</span>';
   if (UI.vistaHuecos) return '<span><kbd>Arrastrar</kbd> mover el hueco · asas: estirar</span><span><kbd>Doble clic</kbd> vértice nuevo (libre)</span><span><kbd>↻</kbd> girar</span><span><kbd>Clic dcho.</kbd> quitar vértice</span><span><kbd>Supr</kbd> borrar el hueco</span><span><kbd>Mayús</kbd> sin rejilla</span>';
   return '<span><kbd>Doble clic</kbd> línea: punto nuevo · punto: esquina</span><span><kbd>Clic dcho.</kbd> borrar</span><span><kbd>Mayús</kbd> sin rejilla</span>';
 }
@@ -505,8 +506,11 @@ function refrescarCostilla() {
 function dibujarListonesPerfil(ctx, V) {
   if (!montajeRanurado() || !R.listonesV) return;
   const e = grosor(), sel = piezaSel(), hol = ranuradoP().holgura;
-  R.listonesV.forEach(l => {
-    const [a, y] = V.aPantalla(0, l.v + l.a / 2), [b] = V.aPantalla(e, 0), elegido = sel && sel.liston && sel.v === l.v;
+  // con contorno curvo, cada lama tiene los listones a su altura: los de la lama elegida (o la del medio)
+  const lama = sel && sel.vL ? sel : sel && sel.padre && sel.padre.vL ? sel.padre : (() => { const cs = R.costillas.filter(c => c.ok && c.vL); return cs[Math.floor(cs.length / 2)]; })();
+  R.listonesV.forEach(l0 => {
+    const l = Object.assign({}, l0, { v: lama && lama.vL ? lama.vL[l0.j] : l0.v });
+    const [a, y] = V.aPantalla(0, l.v + l.a / 2), [b] = V.aPantalla(e, 0), elegido = sel && sel.liston && sel.v === l0.v;
     ctx.fillStyle = elegido ? conAlfa(cssVar('--acento'), .45) : 'rgba(205,179,138,.6)'; ctx.fillRect(a, y, b - a, l.a * V.sc);
     const [, yr] = V.aPantalla(0, l.v + (l.hE + hol) / 2); ctx.fillStyle = 'rgba(90,70,40,.35)'; ctx.fillRect(a, yr, b - a, (l.hE + hol) * V.sc);
     ctx.fillStyle = '#7a5c34'; ctx.font = '11px system-ui'; ctx.textAlign = 'right'; ctx.fillText('L' + (l.j + 1), a - 4, y + l.a * V.sc / 2 + 4); ctx.textAlign = 'left';
